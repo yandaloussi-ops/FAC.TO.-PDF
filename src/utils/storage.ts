@@ -232,7 +232,7 @@ export function generateDefaultCoverSvg(title: string, author: string, facultyCo
 
     <!-- Top Publisher Band -->
     <rect x="64" y="44" width="294" height="26" rx="4" fill="#000000" fill-opacity="0.45"/>
-    <text x="211" y="61" fill="${accentLight}" font-family="system-ui, -apple-system, sans-serif" font-size="9.5" font-weight="bold" letter-spacing="1.6" text-anchor="middle">${badgeLabel}</text>
+    <text x="211" y="61" fill="${accentLight}" font-family="system-ui, -apple-system, sans-serif" font-size="9.5" font-weight="bold" letter-spacing="1.6" text-anchor="middle">${escapeXml(badgeLabel)}</text>
 
     <!-- Academic Crest Emblem -->
     <g transform="translate(211, 126)">
@@ -253,7 +253,7 @@ export function generateDefaultCoverSvg(title: string, author: string, facultyCo
 
     <!-- Author & Academic Edition -->
     <text x="211" y="408" fill="#f8fafc" font-family="Georgia, serif" font-size="14" font-weight="bold" text-anchor="middle">${escapeXml(rawAuthor)}</text>
-    <text x="211" y="432" fill="${accentLight}" fill-opacity="0.85" font-family="system-ui, sans-serif" font-size="9.5" letter-spacing="1" text-anchor="middle">${seriesLabel}</text>
+    <text x="211" y="432" fill="${accentLight}" fill-opacity="0.85" font-family="system-ui, sans-serif" font-size="9.5" letter-spacing="1" text-anchor="middle">${escapeXml(seriesLabel)}</text>
 
     <!-- Bottom Official Edition Seal -->
     <rect x="106" y="476" width="210" height="28" rx="14" fill="#000000" fill-opacity="0.55" stroke="url(#goldFoil)" stroke-width="1"/>

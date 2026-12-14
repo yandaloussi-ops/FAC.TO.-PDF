@@ -23,7 +23,9 @@ export const BookCard: React.FC<BookCardProps> = ({
   lang,
 }) => {
   const [imgSrc, setImgSrc] = useState<string>(
-    book.coverImage || generateDefaultCoverSvg(book.title, book.author, book.faculty)
+    book.coverImage && (book.coverImage.startsWith('data:') || book.coverImage.startsWith('http'))
+      ? book.coverImage
+      : generateDefaultCoverSvg(lang === 'ar' && book.titleAr ? book.titleAr : book.title, book.author, book.faculty)
   );
 
   // Dual Pricing: Always compute both Subsidized Student Price & Original Public Price
