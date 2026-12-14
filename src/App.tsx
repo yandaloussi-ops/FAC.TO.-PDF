@@ -67,6 +67,7 @@ import {
   PLATFORM_GMAIL,
   clearLocalSession,
   getLocalSessionId,
+  getOrGenerateDeviceId,
 } from './utils/storage';
 import {
   Book,
@@ -765,9 +766,17 @@ export default function App() {
     setSelectedBookForReader(book);
   };
 
-  // Student Redeem Code Input with Strict Anti-Sharing & Single Device Locking
+  // Student Redeem Code Input with Strict Anti-Sharing & Single-Use Single-Device Locking
   const handleRedeemCode = (code: string): { success: boolean; messageFr: string; messageAr: string } => {
     const cleanCode = code.trim().toUpperCase();
+
+    if (!isStudentRegistered(student)) {
+      return {
+        success: false,
+        messageFr: 'Veuillez d\'abord vous connecter à votre Profil Étudiant avant d\'activer un code.',
+        messageAr: 'يرجى تسجيل الدخول إلى بروفايل الطالب أولاً قبل تفعيل قن فتح الكتاب.',
+      };
+    }
 
     // 1. First check cloud DRM keys from Firestore
     const matchingCloudKey = firestoreDrmKeys.find(
@@ -775,11 +784,41 @@ export default function App() {
     );
 
     if (matchingCloudKey) {
-      if (matchingCloudKey.status !== 'active') {
+      if (matchingCloudKey.status === 'revoked') {
         return {
           success: false,
-          messageFr: 'Ce code de licence est en attente de vérification ou a été révoqué par l\'administration.',
-          messageAr: 'مفتاح الترخيص غير نشط حالياً (قيد مراجعة الوصل من طرف الإدارة) أو تم إلغاؤه.',
+          messageFr: 'Ce code d\'accès a été révoqué par l\'administration.',
+          messageAr: 'تم إلغاء صلاحية هذا القن من طرف إدارة المنصة.',
+        };
+      }
+
+      if (matchingCloudKey.status === 'pending' || matchingCloudKey.status === 'en_attente') {
+        return {
+          success: false,
+          messageFr: 'Ce code de licence est en attente de validation du reçu par l\'administration.',
+          messageAr: 'هذا الكود قيد مراجعة الوصل من طرف الإدارة ولم يُفعّل بعد.',
+        };
+      }
+
+      const currentDeviceId = getOrGenerateDeviceId();
+      const cleanStudentEmail = (student.email || '').trim().toLowerCase();
+
+      // Strict Single-Use & Single-Device Enforcement for Admin-generated unlock codes
+      if (matchingCloudKey.singleUse) {
+        if (matchingCloudKey.isRedeemed) {
+          return {
+            success: false,
+            messageFr:
+              'Ce code à usage unique a déjà été utilisé et verrouillé sur un premier appareil. Il ne peut plus être réutilisé.',
+            messageAr:
+              'هذا القن للاستعمال مرة واحدة فقط وقد سبق تفعيله وتثبيته على جهاز أول، ولا يمكن إعادة استعماله.',
+          };
+        }
+      } else if (matchingCloudKey.status !== 'active') {
+        return {
+          success: false,
+          messageFr: 'Ce code de licence n\'est pas actif.',
+          messageAr: 'مفتاح الترخيص غير نشط حالياً.',
         };
       }
 
@@ -797,6 +836,23 @@ export default function App() {
         };
       }
 
+      // Lock single-use code permanently to this student & this device in Firestore
+      if (matchingCloudKey.singleUse || matchingCloudKey.status === 'unused_code') {
+        updateDoc(doc(db, 'drm_keys', matchingCloudKey.id), {
+          status: 'active',
+          isRedeemed: true,
+          redeemedAt: new Date().toISOString(),
+          redeemedByEmail: cleanStudentEmail,
+          redeemedByStudentId: student.studentId || '',
+          redeemedDeviceId: currentDeviceId,
+          deviceId: currentDeviceId,
+          studentEmail: cleanStudentEmail,
+          studentName: student.fullName || matchingCloudKey.studentName || 'Étudiant',
+          studentPhone: student.phone || matchingCloudKey.studentPhone || '',
+          updatedAt: new Date().toISOString(),
+        }).catch((e) => console.warn('Lock single-use key error:', e));
+      }
+
       // Unlock for student
       setStudent((prev) => ({
         ...prev,
@@ -804,7 +860,7 @@ export default function App() {
       }));
 
       // Sync to Firestore student doc
-      const studentDocId = (student.email || 'etudiant').trim().toLowerCase().replace(/[^a-z0-9]/g, '_');
+      const studentDocId = (cleanStudentEmail || 'etudiant').replace(/[^a-z0-9]/g, '_');
       setDoc(
         doc(db, 'students', studentDocId),
         {
@@ -816,8 +872,8 @@ export default function App() {
 
       return {
         success: true,
-        messageFr: `Licence validée et verrouillée avec succès sur cet appareil pour le cours : "${bookTitle}".`,
-        messageAr: `تم تفعيل وتثبيت الترخيص بنجاح على هذا الجهاز لمقرر: "${bookTitle}".`,
+        messageFr: `Code validé et verrouillé définitivement sur cet appareil (usage unique) pour le cours : "${bookTitle}".`,
+        messageAr: `تم تفعيل القن وتثبيته نهائياً على هذا الجهاز (استعمال واحد) لمقرر: "${bookTitle}".`,
       };
     }
 
