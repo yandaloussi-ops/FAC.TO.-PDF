@@ -245,11 +245,19 @@ export const BookDetailModal: React.FC<BookDetailModalProps> = ({
                         {lang === 'fr' ? 'Gratuit (Open-Access)' : 'مجاني تماماً'}
                       </div>
                     ) : (
-                      <div className="text-2xl font-black text-stone-900 tabular-nums">
-                        {book.priceMAD}{' '}
-                        <span className="text-xs font-semibold text-stone-500">
-                          {lang === 'fr' ? 'MAD / Dirhams' : 'درهم مغربي'}
-                        </span>
+                      <div className="flex flex-wrap items-baseline gap-3">
+                        <div className="text-2xl font-black text-emerald-700 tabular-nums">
+                          {book.priceMAD}{' '}
+                          <span className="text-xs font-bold text-emerald-800">
+                            {lang === 'fr' ? 'DH (Tarif Étudiant Subventionné)' : 'درهم (الثمن المدعم للطلبة)'}
+                          </span>
+                        </div>
+                        <div className="text-xs font-bold text-stone-500">
+                          {lang === 'fr' ? 'Prix original :' : 'الثمن الأصلي:'}{' '}
+                          <span className="line-through text-rose-500 font-mono font-bold">
+                            {book.publicPriceMAD || Math.round(book.priceMAD * 1.5)} {lang === 'fr' ? 'DH' : 'درهم'}
+                          </span>
+                        </div>
                       </div>
                     )}
                   </div>

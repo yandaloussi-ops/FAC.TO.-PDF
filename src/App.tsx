@@ -1380,13 +1380,13 @@ export default function App() {
         {/* VIEW 4: DRM PROTECTION INFO (نظام الحماية الرقمية) */}
         {currentTab === 'drm-info' && (
           <div className="py-6">
-            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mb-4">
+            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mb-5">
               <button
                 onClick={() => setCurrentTab('home')}
-                className="flex items-center gap-1.5 text-xs font-bold text-amber-800 hover:text-amber-950 bg-amber-50 hover:bg-amber-100 px-3 py-1.5 rounded-lg border border-amber-200 transition-colors cursor-pointer"
+                className="flex items-center gap-2 text-xs sm:text-sm font-black text-amber-400 hover:text-amber-300 bg-stone-900 hover:bg-stone-800 px-5 py-2.5 rounded-2xl border-2 border-amber-500/50 transition-all cursor-pointer shadow-md hover:-translate-y-0.5"
               >
-                <span>←</span>
-                <span>{lang === 'fr' ? 'Revenir à la page d\'Accueil' : 'العودة إلى الصفحة الرئيسية'}</span>
+                <span className="text-base">{lang === 'fr' ? '←' : '→'}</span>
+                <span>{lang === 'fr' ? 'Retour à la page d\'Accueil' : 'العودة إلى الخلف · الصفحة الرئيسية'}</span>
               </button>
             </div>
             <DRMInfoView student={student} lang={lang} />
@@ -1396,6 +1396,15 @@ export default function App() {
         {/* VIEW 5: ADMIN DASHBOARD (لوحة تحكم المدير & التحصيل التجاري) */}
          {currentTab === 'admin' && (
         <div>
+          <div className="bg-stone-100 px-4 sm:px-6 pt-4">
+            <button
+              onClick={() => setCurrentTab('home')}
+              className="flex items-center gap-2 text-xs sm:text-sm font-black text-amber-400 hover:text-amber-300 bg-stone-900 hover:bg-stone-800 px-5 py-2.5 rounded-2xl border-2 border-amber-500/50 transition-all cursor-pointer shadow-md"
+            >
+              <span className="text-base">{lang === 'fr' ? '←' : '→'}</span>
+              <span>{lang === 'fr' ? "Retourner à l'Accueil" : 'العودة إلى الخلف · الصفحة الرئيسية'}</span>
+            </button>
+          </div>
           {/* محتوى قسم الإدارة أو الصفحة */}
        <AdminDashboard
   books={books}
@@ -1403,12 +1412,6 @@ export default function App() {
   lang={lang}
   onToggleLang={handleToggleLang}
 />
-          <button
-            onClick={() => setCurrentTab('home')}
-            className="px-6 py-2.5 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-300 font-bold text-sm transition-all cursor-pointer"
-          >
-            {lang === 'fr' ? "Retourner à l'Accueil" : 'العودة للرئيسية'}
-          </button>
         </div>
       )}
     </main>

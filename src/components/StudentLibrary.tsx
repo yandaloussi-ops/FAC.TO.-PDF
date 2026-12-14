@@ -210,19 +210,19 @@ export const StudentLibrary: React.FC<StudentLibraryProps> = ({
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-      {/* Return to Home Bar */}
+      {/* Prominent Return / Back Bar */}
       {onReturnHome && (
-        <div className="mb-6 pb-3 border-b border-stone-200/80 flex items-center justify-between">
+        <div className="mb-6 pb-4 border-b border-stone-200/80 flex flex-wrap items-center justify-between gap-3">
           <button
             onClick={onReturnHome}
-            className="flex items-center gap-1.5 text-xs font-bold text-amber-800 hover:text-amber-950 bg-amber-50 hover:bg-amber-100 px-3 py-1.5 rounded-lg border border-amber-200 transition-colors cursor-pointer"
+            className="flex items-center gap-2 text-xs sm:text-sm font-black text-amber-400 hover:text-amber-300 bg-stone-900 hover:bg-stone-800 px-5 py-2.5 rounded-2xl border-2 border-amber-500/50 transition-all cursor-pointer shadow-md hover:-translate-y-0.5"
           >
-            <span>←</span>
-            <span>{lang === 'fr' ? 'Revenir à la page d\'Accueil' : 'العودة إلى الصفحة الرئيسية'}</span>
+            <span className="text-base">{lang === 'fr' ? '←' : '→'}</span>
+            <span>{lang === 'fr' ? 'Retour à la page d\'Accueil' : 'العودة إلى الخلف · الصفحة الرئيسية'}</span>
           </button>
 
-          <span className="text-xs text-stone-500 font-medium">
-            {lang === 'fr' ? 'FAC en PDF · Votre Espace Étudiant Personnel' : 'منصة FAC en PDF · فضاء الطالب الشخصي'}
+          <span className="text-xs text-stone-600 font-bold bg-stone-100 px-3 py-1.5 rounded-xl border border-stone-200">
+            {lang === 'fr' ? 'FAC en PDF · Votre Profil Étudiant' : 'منصة FAC en PDF · بروفايل الطالب الشخصي'}
           </span>
         </div>
       )}
@@ -713,8 +713,16 @@ export const StudentLibrary: React.FC<StudentLibraryProps> = ({
                           {lang === 'fr' ? 'Gratuit' : 'مجاني'}
                         </span>
                       ) : (
-                        <div className="text-sm font-black text-stone-900 font-mono">
-                          {b.priceMAD} <span className="text-xs font-bold text-stone-500">DH</span>
+                        <div className="flex flex-col">
+                          <div className="text-sm font-black text-emerald-700 font-mono">
+                            {b.priceMAD} <span className="text-[11px] font-bold">{lang === 'fr' ? 'DH (Étudiant)' : 'درهم (مدعم)'}</span>
+                          </div>
+                          <div className="text-[10px] text-stone-500 font-mono">
+                            {lang === 'fr' ? 'Original :' : 'الأصلي:'}{' '}
+                            <span className="line-through text-rose-500/80 font-bold">
+                              {b.publicPriceMAD || Math.round(b.priceMAD * 1.5)} {lang === 'fr' ? 'DH' : 'درهم'}
+                            </span>
+                          </div>
                         </div>
                       )}
                     </div>

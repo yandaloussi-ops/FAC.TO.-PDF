@@ -133,6 +133,7 @@ export const MoroccanCheckoutModal: React.FC<MoroccanCheckoutModalProps> = ({
   const [contractAccepted, setContractAccepted] = useState(false);
 
   // Step 3: Checkout & Receipt Upload State
+  const [paymentChannel, setPaymentChannel] = useState<'bank_mobile' | 'cash_plus'>('bank_mobile');
   const [receiptFile, setReceiptFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
   const [submitted, setSubmitted] = useState(false);
@@ -532,6 +533,11 @@ export const MoroccanCheckoutModal: React.FC<MoroccanCheckoutModalProps> = ({
         createdAt: serverTimestamp(),
       });
 
+      const paymentMethodLabel =
+        paymentChannel === 'bank_mobile'
+          ? 'التحويل البنكي عبر تطبيق الهاتف (Virement Bancaire Mobile)'
+          : 'Cash Plus (وكالة أو تطبيق الهاتف)';
+
       // 5. Create paymentOrders record in Firestore (80% professor / 20% platform)
       const authorCut = Math.round(actualPrice * 0.8 * 100) / 100;
       const platformCut = Math.round(actualPrice * 0.2 * 100) / 100;
@@ -547,6 +553,7 @@ export const MoroccanCheckoutModal: React.FC<MoroccanCheckoutModalProps> = ({
         studentEmail: finalEmail,
         studentPhone: finalPhone,
         studentId: finalCne,
+        paymentMethod: paymentMethodLabel,
         receiptUrl,
         drmKey: generatedDrmKey,
         contractAccepted: true,
@@ -578,7 +585,7 @@ export const MoroccanCheckoutModal: React.FC<MoroccanCheckoutModalProps> = ({
         console.warn('Error syncing student doc:', stdErr);
       }
 
-      // 7. Build WhatsApp confirmation URL for Admin
+      // 7. Build WhatsApp confirmation URL for Admin Phone (إرسال الطلب للهاتف كما كان سابقاً)
       const adminWhatsApp =
         (typeof process !== 'undefined' && process.env?.NEXT_PUBLIC_WHATSAPP_NUMBER) ||
         (import.meta as any)?.env?.VITE_WHATSAPP_NUMBER ||
@@ -587,26 +594,20 @@ export const MoroccanCheckoutModal: React.FC<MoroccanCheckoutModalProps> = ({
 
       const textMessage = encodeURIComponent(
         `مرحباً إدارة FAC en PDF 🎓\n` +
-          `أود تأكيد طلبي لاقتناء المطبوع الجامعي بعد تعبئة مطبوع الاشتراك والموافقة على عقد الشراء:\n` +
+          `أود تأكيد طلبي لاقتناء المطبوع الجامعي:\n` +
           `📘 الكتاب: ${book?.title}\n` +
           `👤 الاسم الكامل: ${finalName}\n` +
           `🆔 رقم الطالب (CNE): ${finalCne}\n` +
-          `📱 الهاتف: ${finalPhone}\n` +
+          `📱 هاتف الطالب: ${finalPhone}\n` +
           `📧 البريد الإلكتروني: ${finalEmail}\n` +
-          `💰 المبلغ المدفوع: ${actualPrice} درهم\n` +
-          `💳 طريقة الدفع: Cash Plus\n` +
-          `🧾 رابط صورة وصل Cash Plus:\n${receiptUrl}`
+          `💰 المبلغ المؤدى: ${actualPrice} درهم\n` +
+          `💳 طريقة الدفع: ${paymentMethodLabel}\n` +
+          `🧾 رابط صورة الوصل:\n${receiptUrl}`
       );
       const waLink = `https://api.whatsapp.com/send?phone=${cleanAdminPhone}&text=${textMessage}`;
       setWhatsAppUrl(waLink);
 
-      try {
-        window.open(waLink, '_blank');
-      } catch (waErr) {
-        console.warn('WhatsApp popup notice:', waErr);
-      }
-
-      // 8. Resend email API notification
+      // 8. Send Email Notification to Admin & Student (/api/send-email)
       try {
         await fetch('/api/send-email', {
           method: 'POST',
@@ -614,12 +615,33 @@ export const MoroccanCheckoutModal: React.FC<MoroccanCheckoutModalProps> = ({
           body: JSON.stringify({
             studentName: finalName,
             studentEmail: finalEmail,
+            studentPhone: finalPhone,
+            studentId: finalCne,
             bookTitle: book?.title,
+            bookPrice: actualPrice,
+            paymentMethod: paymentMethodLabel,
             receiptUrl,
           }),
         });
-      } catch (resendErr) {
-        console.warn('Resend notice:', resendErr);
+      } catch (emailApiErr) {
+        console.warn('Email API notice:', emailApiErr);
+      }
+
+      // 9. Trigger WhatsApp dispatch to Admin phone automatically
+      try {
+        const popup = window.open(waLink, '_blank');
+        if (!popup) {
+          // Fallback link click for stricter mobile browsers
+          const a = document.createElement('a');
+          a.href = waLink;
+          a.target = '_blank';
+          a.rel = 'noopener noreferrer';
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+        }
+      } catch (waErr) {
+        console.warn('WhatsApp popup notice:', waErr);
       }
 
       setSubmitted(true);
@@ -1227,12 +1249,55 @@ export const MoroccanCheckoutModal: React.FC<MoroccanCheckoutModalProps> = ({
                 </div>
               ) : (
                 <form onSubmit={handleSubmitOrder} className="space-y-4">
-                  {/* Official Cash Plus Payment Box */}
+                  {/* Payment Channel Selector: Mobile Bank Transfer (RIB) OR Cash Plus */}
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => setPaymentChannel('bank_mobile')}
+                      className={`p-3 rounded-2xl border-2 text-xs font-black transition-all cursor-pointer flex flex-col items-center justify-center gap-1 text-center ${
+                        paymentChannel === 'bank_mobile'
+                          ? 'bg-emerald-50 border-emerald-500 text-emerald-950 shadow-sm'
+                          : 'bg-white border-stone-200 text-stone-600 hover:border-stone-300'
+                      }`}
+                    >
+                      <span className="text-base">📱🏦</span>
+                      <span>
+                        {isFr ? 'Virement Bancaire Mobile' : 'التحويل البنكي عبر تطبيقات الهاتف'}
+                      </span>
+                      <span className="text-[10px] font-semibold text-stone-500">
+                        CIH · Attijari · Chaabi · BMCE · Barid
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setPaymentChannel('cash_plus')}
+                      className={`p-3 rounded-2xl border-2 text-xs font-black transition-all cursor-pointer flex flex-col items-center justify-center gap-1 text-center ${
+                        paymentChannel === 'cash_plus'
+                          ? 'bg-amber-50 border-amber-500 text-amber-950 shadow-sm'
+                          : 'bg-white border-stone-200 text-stone-600 hover:border-stone-300'
+                      }`}
+                    >
+                      <span className="text-base">💳🏪</span>
+                      <span>{isFr ? 'Agence / App Cash Plus' : 'وكالة أو تطبيق Cash Plus'}</span>
+                      <span className="text-[10px] font-semibold text-stone-500">
+                        {isFr ? 'Sans carte bancaire' : 'متاح نقداً بدون بطاقة بنكية'}
+                      </span>
+                    </button>
+                  </div>
+
+                  {/* Official Certified RIB / Cash Plus Account Box */}
                   <div className="p-4 bg-stone-950 text-white rounded-2xl border border-amber-500/40 shadow-md space-y-3">
                     <div className="flex items-center justify-between gap-2">
                       <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-500/20 text-amber-300 text-[11px] font-bold">
                         <CreditCard className="w-3.5 h-3.5" />
-                        {isFr ? 'Paiement Officiel Cash Plus' : 'الأداء المعتمد عبر Cash Plus'}
+                        {paymentChannel === 'bank_mobile'
+                          ? isFr
+                            ? 'Virement Mobile vers RIB Certifié (24 chiffres)'
+                            : 'التحويل البنكي عبر تطبيق الهاتف إلى الحساب المعتمد (RIB)'
+                          : isFr
+                          ? 'Paiement Officiel Cash Plus'
+                          : 'الأداء المعتمد عبر Cash Plus'}
                       </span>
                       <span className="text-xs font-black text-emerald-400">
                         {isFr ? `Montant : ${actualPrice} DH` : `المبلغ المطلوب: ${actualPrice} درهم`}
@@ -1242,7 +1307,13 @@ export const MoroccanCheckoutModal: React.FC<MoroccanCheckoutModalProps> = ({
                     <div className="p-3 bg-stone-900 rounded-xl border border-amber-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                       <div>
                         <div className="text-[11px] text-stone-400 mb-0.5">
-                          {isFr ? 'N° de Compte Cash Plus Officiel :' : 'رقم حساب Cash Plus الرسمي للمنصة:'}
+                          {paymentChannel === 'bank_mobile'
+                            ? isFr
+                              ? 'RIB Officiel de la Plateforme (24 chiffres — Toutes banques marocaines) :'
+                              : 'رقم الحساب المعتمد RIB (24 رقماً — يقبل التحويل من جميع الأبناك المغربية):'
+                            : isFr
+                            ? 'N° de Compte Cash Plus Officiel :'
+                            : 'رقم حساب Cash Plus الرسمي للمنصة:'}
                         </div>
                         <div
                           dir="ltr"
@@ -1265,14 +1336,18 @@ export const MoroccanCheckoutModal: React.FC<MoroccanCheckoutModalProps> = ({
                         ) : (
                           <>
                             <Copy className="w-3.5 h-3.5" />
-                            <span>{isFr ? 'Copier le N°' : 'نسخ الرقم'}</span>
+                            <span>{isFr ? 'Copier le RIB' : 'نسخ الرقم'}</span>
                           </>
                         )}
                       </button>
                     </div>
 
                     <p className="text-[11px] text-stone-300 leading-relaxed">
-                      {isFr
+                      {paymentChannel === 'bank_mobile'
+                        ? isFr
+                          ? `Ouvrez votre application bancaire (CIH Mobile, Attijari Mobile, Pocket Bank, BMCE Direct, Barid Bank...), effectuez un virement de ${actualPrice} DH vers ce RIB (24 chiffres), puis joignez la capture d'écran du virement ci-dessous.`
+                          : `افتح تطبيق بنكك على الهاتف (CIH Mobile، التجاري، البنك الشعبي، BMCE، البريد بنك...)، قم بتحويل مبلغ ${actualPrice} درهم إلى رقم الحساب المعتمد RIB أعلاه، ثم أرفق لقطة شاشة (Capture) لوصل التحويل أدناه.`
+                        : isFr
                         ? `Réglez ${actualPrice} DH dans n'importe quelle agence Cash Plus ou via l'application mobile Cash Plus, puis joignez la photo claire du reçu ci-dessous.`
                         : `قم بأداء مبلغ ${actualPrice} درهم في أي وكالة Cash Plus أو عبر تطبيق Cash Plus على الهاتف، ثم أرفق صورة الوصل أدناه ليتم تفعيل الكتاب في بروفايلك.`}
                     </p>
@@ -1354,10 +1429,10 @@ export const MoroccanCheckoutModal: React.FC<MoroccanCheckoutModalProps> = ({
                         setStepError(null);
                         setStep(2);
                       }}
-                      className="px-4 py-3 bg-stone-100 hover:bg-stone-200 text-stone-700 font-bold text-xs rounded-xl transition-colors cursor-pointer flex items-center gap-1.5"
+                      className="px-4 py-3 bg-stone-900 hover:bg-stone-800 text-amber-400 border-2 border-amber-500/50 font-black text-xs rounded-xl transition-colors cursor-pointer flex items-center gap-1.5 shadow-sm"
                     >
                       {isFr ? <ArrowLeft className="w-4 h-4" /> : <ArrowRight className="w-4 h-4" />}
-                      <span>{isFr ? 'Contrat' : 'رجوع للعقد'}</span>
+                      <span>{isFr ? 'Retour' : 'رجوع للخلف'}</span>
                     </button>
 
                     <button

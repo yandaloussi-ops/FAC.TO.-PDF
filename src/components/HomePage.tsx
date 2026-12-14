@@ -871,7 +871,7 @@ export const HomePage: React.FC<HomePageProps> = ({
     return item.facultyCode === selectedNewsFaculty;
   });
 
-  const featuredBooks = books.slice(0, 4);
+  const featuredBooks = books.slice(0, 8);
 
   const handleLaunchSearch = (e: React.FormEvent) => {
     e.preventDefault();
@@ -1053,9 +1053,40 @@ export const HomePage: React.FC<HomePageProps> = ({
               )}
             </div>
 
-            {/* Direct Action Shortcuts: Explorer la bibliothèque (Tarifs Étudiants vs Tarifs Visiteurs) */}
-            <div className="flex flex-wrap items-center gap-3 mb-6">
-              {/* زر إمكانية الدخول إلى المكتبة العامة بالصفحة الأولى للزوار بغير الأثمنة المخصصة للطلبة (Requirement 9) */}
+            {/* Direct Action Shortcuts: Enlarged Prominent Student Library & Visitor Library CTAs */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-6">
+              {/* 1. زر مكتبة الطلبة (الأسعار المدعومة) — مضخّم وبارز */}
+              <button
+                type="button"
+                onClick={() => onFilterAndGoToCatalog('all', 'Tous')}
+                className="group p-4 sm:p-5 bg-gradient-to-br from-emerald-500 via-emerald-600 to-teal-700 hover:from-emerald-400 hover:via-emerald-500 hover:to-teal-600 text-white rounded-2xl shadow-xl shadow-emerald-950/40 border-2 border-emerald-300/60 transition-all hover:-translate-y-0.5 cursor-pointer flex items-center justify-between gap-4 text-left rtl:text-right"
+              >
+                <div className="flex items-center gap-3.5 min-w-0">
+                  <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-white/15 border border-white/30 flex items-center justify-center shrink-0 shadow-inner">
+                    <GraduationCap className="w-7 h-7 text-white" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2 mb-1">
+                      <span className="text-base sm:text-lg font-black tracking-tight text-white">
+                        {lang === 'fr' ? 'Bibliothèque Étudiante' : 'مكتبة الطلبة'}
+                      </span>
+                      <span className="text-[11px] bg-stone-950/35 text-emerald-100 border border-white/25 px-2.5 py-0.5 rounded-full font-extrabold">
+                        {lang === 'fr' ? 'Tarifs Subventionnés' : 'الأسعار المدعومة'}
+                      </span>
+                    </div>
+                    <p className="text-xs text-emerald-50/90 leading-snug">
+                      {lang === 'fr'
+                        ? 'Accédez à tous les cours et polycopiés au tarif préférentiel étudiant'
+                        : 'تصفح واقتنِ جميع المقررات والكتب الجامعية بالثمن المدعم المخصص للطلبة'}
+                    </p>
+                  </div>
+                </div>
+                <span className="text-lg font-black text-white group-hover:translate-x-1 rtl:group-hover:-translate-x-1 transition-transform shrink-0">
+                  {lang === 'fr' ? '→' : '←'}
+                </span>
+              </button>
+
+              {/* 2. زر المكتبة العامة للزوار (التعريفة العامة) — مضخّم وبارز */}
               <button
                 type="button"
                 onClick={() => {
@@ -1065,28 +1096,32 @@ export const HomePage: React.FC<HomePageProps> = ({
                     onFilterAndGoToCatalog('all', 'Tous');
                   }
                 }}
-                className="px-4 py-2.5 bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 text-stone-950 font-black text-xs rounded-xl shadow-lg transition-all flex items-center gap-2 cursor-pointer border border-amber-300/60 ring-2 ring-amber-400/20"
+                className="group p-4 sm:p-5 bg-gradient-to-br from-amber-400 via-amber-500 to-orange-500 hover:from-amber-300 hover:via-amber-400 hover:to-orange-400 text-stone-950 rounded-2xl shadow-xl shadow-amber-950/30 border-2 border-amber-200/80 transition-all hover:-translate-y-0.5 cursor-pointer flex items-center justify-between gap-4 text-left rtl:text-right"
                 title={lang === 'fr' ? 'Accès Visiteurs Publics (Tarifs Standards)' : 'دخول الزوار والعموم بالتعريفة العامة'}
               >
-                <Compass className="w-4 h-4 text-stone-950" />
-                <span>
-                  {lang === 'fr'
-                    ? 'الدخول إلى المكتبة العامة للزوار (بالتعريفة العامة)'
-                    : 'الدخول إلى المكتبة العامة للزوار (بالتعريفة العامة)'}
+                <div className="flex items-center gap-3.5 min-w-0">
+                  <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-stone-950/15 border border-stone-950/20 flex items-center justify-center shrink-0 shadow-inner">
+                    <Compass className="w-7 h-7 text-stone-950" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2 mb-1">
+                      <span className="text-base sm:text-lg font-black tracking-tight text-stone-950">
+                        {lang === 'fr' ? 'Bibliothèque Visiteurs' : 'مكتبة الزوار والعموم'}
+                      </span>
+                      <span className="text-[11px] bg-stone-950 text-amber-300 px-2.5 py-0.5 rounded-full font-extrabold">
+                        {lang === 'fr' ? 'Tarif Public' : 'الثمن الأصلي'}
+                      </span>
+                    </div>
+                    <p className="text-xs text-stone-900/90 font-semibold leading-snug">
+                      {lang === 'fr'
+                        ? 'Explorez la bibliothèque publique ouverte aux chercheurs et visiteurs'
+                        : 'الدخول المفتوح للمكتبة العامة للباحثين والزوار بالتعريفة الأصلية'}
+                    </p>
+                  </div>
+                </div>
+                <span className="text-lg font-black text-stone-950 group-hover:translate-x-1 rtl:group-hover:-translate-x-1 transition-transform shrink-0">
+                  {lang === 'fr' ? '→' : '←'}
                 </span>
-                <span className="text-[10px] bg-stone-950 text-amber-300 px-2 py-0.5 rounded-full font-bold">
-                  {lang === 'fr' ? 'Tarif Public' : 'تعريفة العموم'}
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => onFilterAndGoToCatalog('all', 'Tous')}
-                className="px-4 py-2.5 bg-stone-900 hover:bg-stone-850 text-stone-200 hover:text-white font-bold text-xs rounded-xl border border-stone-700 transition-all flex items-center gap-2 cursor-pointer shadow-xs"
-              >
-                <BookOpen className="w-4 h-4 text-emerald-400" />
-                <span>{lang === 'fr' ? 'Bibliothèque Étudiante (Tarifs Subventionnés)' : 'مكتبة الطلبة (الأسعار المدعومة)'}</span>
-                <span>→</span>
               </button>
             </div>
           </div>

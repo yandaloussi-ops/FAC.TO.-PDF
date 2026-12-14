@@ -67,7 +67,18 @@ function sendGmail({ to, subject, html }: { to: string; subject: string; html: s
 
 export async function POST(request: Request) {
   try {
-    const { studentName, studentEmail, studentPhone, bookTitle, receiptUrl } = await request.json();
+    const {
+      studentName,
+      studentEmail,
+      studentPhone,
+      studentId,
+      bookTitle,
+      bookPrice,
+      paymentMethod,
+      receiptUrl,
+    } = await request.json();
+
+    const methodLabel = paymentMethod || 'Cash Plus / التحويل البنكي';
 
     // 1. Send confirmation to Student from the official Gmail
     try {
@@ -82,10 +93,10 @@ export async function POST(request: Request) {
             </div>
             <div style="background-color: #ffffff; padding: 20px; border-radius: 12px; border: 1px solid #e5e7eb;">
               <p style="font-size: 15px; color: #111827;">مرحباً <strong>${studentName}</strong>،</p>
-              <p style="color: #374151; line-height: 1.6;">تم استلام طلب اقتناء المطبوع الجامعي <strong>«${bookTitle}»</strong> عبر تحويل Cash Plus بنجاح.</p>
+              <p style="color: #374151; line-height: 1.6;">تم استلام طلب اقتناء المطبوع الجامعي <strong>«${bookTitle}»</strong> عبر <strong>${methodLabel}</strong> بنجاح.</p>
               <p style="color: #374151; line-height: 1.6;">يقوم المشرف بمراجعة صورة الوصل المرفقة وتفعيل نسختك الرقمية في أقرب وقت.</p>
               <div style="margin-top: 16px; padding: 12px; background-color: #ecfdf5; border: 1px solid #a7f3d0; border-radius: 8px; font-size: 13px; color: #065f46;">
-                ✓ بمجرد تأكيد الوصل، سيفتح الكتاب تلقائياً في حسابك داخل التطبيق.
+                ✓ بمجرد تأكيد الوصل، سيفتح الكتاب تلقائياً في حسابك داخل بروفايل الطالب.
               </div>
             </div>
             <hr style="border: 0; border-top: 1px solid #e5e7eb; margin: 20px 0;" />
@@ -104,14 +115,17 @@ export async function POST(request: Request) {
         subject: `🔔 طلب شراء جديد: ${bookTitle} (${studentName})`,
         html: `
           <div style="font-family: Arial, sans-serif; direction: rtl; text-align: right; max-width: 520px; margin: 0 auto; padding: 24px; border: 1px solid #e5e7eb; border-radius: 14px; background-color: #fafaf9;">
-            <h2 style="color: #1f2937; margin-top: 0;">إشعار طلب شراء جديد (Cash Plus)</h2>
+            <h2 style="color: #1f2937; margin-top: 0;">إشعار طلب شراء جديد (${methodLabel})</h2>
             <div style="background-color: #ffffff; padding: 20px; border-radius: 12px; border: 1px solid #e5e7eb;">
               <p>قام طالب برفع وصل دفع جديد عبر المنصة:</p>
               <ul style="line-height: 1.8; color: #374151;">
                 <li><strong>اسم الطالب:</strong> ${studentName}</li>
+                <li><strong>رقم الطالب (CNE):</strong> ${studentId || 'غير محدد'}</li>
                 <li><strong>البريد الإلكتروني:</strong> ${studentEmail}</li>
                 <li><strong>رقم الهاتف (واتساب):</strong> ${studentPhone || 'غير مسجل'}</li>
                 <li><strong>المطبوع المطلوب:</strong> ${bookTitle}</li>
+                <li><strong>المبلغ المؤدى:</strong> ${bookPrice ? `${bookPrice} درهم` : 'حسب السعر المعتمد'}</li>
+                <li><strong>طريقة الأداء:</strong> ${methodLabel}</li>
               </ul>
               <div style="margin-top: 20px; text-align: center;">
                 <a href="${receiptUrl}" style="background-color: #059669; color: white; padding: 12px 24px; border-radius: 8px; text-decoration: none; font-weight: bold; display: inline-block;">

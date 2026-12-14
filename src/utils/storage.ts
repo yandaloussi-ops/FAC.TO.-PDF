@@ -91,85 +91,173 @@ function safeSet<T>(key: string, value: T): boolean {
 }
 
 /**
- * Generate a beautiful standalone SVG Data URL cover when no image is uploaded
- * or when an image fails to load.
+ * Generate an ultra-realistic 3D hardcover academic textbook SVG Data URL cover
+ * (Pure native SVG without foreignObject so it renders sharply on every mobile & desktop browser).
  */
 export function generateDefaultCoverSvg(title: string, author: string, facultyCode: string = 'droit'): string {
-  const cleanTitle = (title || 'Manuel Universitaire').slice(0, 50);
-  const cleanAuthor = (author || 'Professeur Universitaire').slice(0, 40);
+  const escapeXml = (s: string) =>
+    (s || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&apos;');
 
-  let bgGradientStart = '#1e1b4b'; // Indigo
-  let bgGradientEnd = '#0f172a';
-  let accentColor = '#38bdf8';
-  let badgeLabel = 'FACULTÉ';
+  const rawTitle = (title || 'Manuel Universitaire').trim();
+  const rawAuthor = (author || 'Professeur Universitaire').trim().slice(0, 42);
 
-  if (facultyCode.includes('droit')) {
-    bgGradientStart = '#451a03'; // Amber/Dark Brown
-    bgGradientEnd = '#1c1917';
-    accentColor = '#f59e0b';
-    badgeLabel = 'DROIT & SCIENCES JURIDIQUES';
-  } else if (facultyCode.includes('eco')) {
-    bgGradientStart = '#064e3b'; // Emerald
-    bgGradientEnd = '#022c22';
-    accentColor = '#10b981';
-    badgeLabel = 'ÉCONOMIE & GESTION';
-  } else if (facultyCode.includes('med')) {
-    bgGradientStart = '#881337'; // Rose
-    bgGradientEnd = '#4c0519';
-    accentColor = '#f43f5e';
-    badgeLabel = 'MÉDECINE & PHARMACIE';
-  } else if (facultyCode.includes('sci')) {
-    bgGradientStart = '#1e3a8a'; // Blue
-    bgGradientEnd = '#0f172a';
-    accentColor = '#60a5fa';
-    badgeLabel = 'SCIENCES & TECHNOLOGIES';
+  // Smart word-wrap into up to 4 crisp centered lines
+  const words = rawTitle.split(/\s+/);
+  const titleLines: string[] = [];
+  let currentLine = '';
+  const maxChars = /[\u0600-\u06FF]/.test(rawTitle) ? 20 : 22;
+  for (const w of words) {
+    if ((currentLine + ' ' + w).trim().length <= maxChars) {
+      currentLine = (currentLine + ' ' + w).trim();
+    } else {
+      if (currentLine) titleLines.push(currentLine);
+      currentLine = w;
+      if (titleLines.length >= 3) break;
+    }
   }
+  if (currentLine && titleLines.length < 4) titleLines.push(currentLine);
+
+  // Distinct Luxury Hardcover Academic Palettes per Faculty
+  const fac = (facultyCode || 'droit').toLowerCase();
+  let cTop = '#1c1917';
+  let cMid = '#451a03';
+  let cBot = '#0c0a09';
+  let accent = '#f59e0b';
+  let accentLight = '#fde68a';
+  let badgeLabel = 'SCIENCES JURIDIQUES & POLITIQUES';
+  let seriesLabel = 'COLLECTION UNIVERSITAIRE · DROIT';
+
+  if (fac.includes('eco')) {
+    cTop = '#064e3b';
+    cMid = '#047857';
+    cBot = '#022c22';
+    accent = '#34d399';
+    accentLight = '#a7f3d0';
+    badgeLabel = 'ÉCONOMIE, FINANCE & GESTION';
+    seriesLabel = 'COLLECTION UNIVERSITAIRE · ÉCO';
+  } else if (fac.includes('med')) {
+    cTop = '#881337';
+    cMid = '#9f1239';
+    cBot = '#4c0519';
+    accent = '#fb7185';
+    accentLight = '#fecdd3';
+    badgeLabel = 'MÉDECINE & PHARMACIE';
+    seriesLabel = 'COLLECTION UNIVERSITAIRE · SANTÉ';
+  } else if (fac.includes('sci')) {
+    cTop = '#1e3a8a';
+    cMid = '#1d4ed8';
+    cBot = '#0f172a';
+    accent = '#60a5fa';
+    accentLight = '#bfdbfe';
+    badgeLabel = 'SCIENCES & TECHNOLOGIES';
+    seriesLabel = 'COLLECTION UNIVERSITAIRE · FST/FS';
+  } else if (fac.includes('let')) {
+    cTop = '#581c87';
+    cMid = '#6b21a8';
+    cBot = '#2e1065';
+    accent = '#e879f9';
+    accentLight = '#f5d0fe';
+    badgeLabel = 'LETTRES & SCIENCES HUMAINES';
+    seriesLabel = 'COLLECTION UNIVERSITAIRE · FLSH';
+  } else if (fac.includes('theo')) {
+    cTop = '#14532d';
+    cMid = '#166534';
+    cBot = '#052e16';
+    accent = '#fbbf24';
+    accentLight = '#fef08a';
+    badgeLabel = 'OUSSOUL EDDINE & CHARIA';
+    seriesLabel = 'COLLECTION UNIVERSITAIRE · QARAOUIYINE';
+  }
+
+  const startY = titleLines.length <= 2 ? 235 : 210;
+  const lineHeight = 32;
+  const titleSvgLines = titleLines
+    .map(
+      (ln, idx) =>
+        `<text x="212" y="${startY + idx * lineHeight}" fill="#ffffff" font-family="Georgia, 'Times New Roman', serif" font-size="22" font-weight="bold" text-anchor="middle">${escapeXml(ln)}</text>`
+    )
+    .join('');
 
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 560" width="400" height="560">
     <defs>
-      <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
-        <stop offset="0%" stop-color="${bgGradientStart}"/>
-        <stop offset="100%" stop-color="${bgGradientEnd}"/>
+      <linearGradient id="coverBg" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stop-color="${cTop}"/>
+        <stop offset="55%" stop-color="${cMid}"/>
+        <stop offset="100%" stop-color="${cBot}"/>
       </linearGradient>
-      <linearGradient id="gold" x1="0%" y1="0%" x2="100%" y2="100%">
-        <stop offset="0%" stop-color="#fef08a"/>
-        <stop offset="100%" stop-color="#ca8a04"/>
+      <linearGradient id="spineGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+        <stop offset="0%" stop-color="#000000" stop-opacity="0.65"/>
+        <stop offset="45%" stop-color="#000000" stop-opacity="0.22"/>
+        <stop offset="70%" stop-color="#ffffff" stop-opacity="0.16"/>
+        <stop offset="100%" stop-color="#000000" stop-opacity="0.35"/>
+      </linearGradient>
+      <linearGradient id="goldFoil" x1="0%" y1="0%" x2="100%" y2="0%">
+        <stop offset="0%" stop-color="${accent}"/>
+        <stop offset="50%" stop-color="${accentLight}"/>
+        <stop offset="100%" stop-color="${accent}"/>
+      </linearGradient>
+      <linearGradient id="sheen" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stop-color="#ffffff" stop-opacity="0.14"/>
+        <stop offset="40%" stop-color="#ffffff" stop-opacity="0.02"/>
+        <stop offset="100%" stop-color="#000000" stop-opacity="0.2"/>
       </linearGradient>
     </defs>
-    <rect width="400" height="560" fill="url(#bg)"/>
-    <rect x="20" y="20" width="360" height="520" rx="8" fill="none" stroke="${accentColor}" stroke-opacity="0.3" stroke-width="2"/>
-    <rect x="28" y="28" width="344" height="504" rx="4" fill="none" stroke="${accentColor}" stroke-opacity="0.15" stroke-width="1"/>
-    
-    <!-- Spine binding ornament -->
-    <rect x="0" y="0" width="16" height="560" fill="#000000" fill-opacity="0.25"/>
-    <line x1="16" y1="0" x2="16" y2="560" stroke="${accentColor}" stroke-opacity="0.4" stroke-width="1"/>
 
-    <!-- Header badge -->
-    <rect x="40" y="45" width="320" height="28" rx="6" fill="#000000" fill-opacity="0.4"/>
-    <text x="200" y="63" fill="${accentColor}" font-family="system-ui, -apple-system, sans-serif" font-size="10" font-weight="bold" letter-spacing="2" text-anchor="middle">${badgeLabel}</text>
+    <!-- Realistic Paper Edge on Right -->
+    <rect x="392" y="8" width="8" height="544" rx="2" fill="#f5f5f4"/>
+    <line x1="395" y1="10" x2="395" y2="550" stroke="#d6d3d1" stroke-width="1"/>
+    <line x1="398" y1="10" x2="398" y2="550" stroke="#e7e5e4" stroke-width="1"/>
 
-    <!-- University mark -->
-    <circle cx="200" cy="130" r="32" fill="${accentColor}" fill-opacity="0.1" stroke="${accentColor}" stroke-width="1.5"/>
-    <polygon points="200,110 215,138 185,138" fill="none" stroke="${accentColor}" stroke-width="2"/>
-    <circle cx="200" cy="132" r="3" fill="${accentColor}"/>
+    <!-- Hardcover Book Body -->
+    <rect x="0" y="0" width="393" height="560" rx="6" fill="url(#coverBg)"/>
+    <rect x="0" y="0" width="393" height="560" rx="6" fill="url(#sheen)"/>
 
-    <!-- Book Title -->
-    <foreignObject x="40" y="180" width="320" height="170">
-      <div xmlns="http://www.w3.org/1999/xhtml" style="color: #ffffff; font-family: system-ui, -apple-system, sans-serif; font-size: 20px; font-weight: 800; line-height: 1.3; text-align: center; text-shadow: 0 2px 4px rgba(0,0,0,0.5);">
-        ${cleanTitle}
-      </div>
-    </foreignObject>
+    <!-- Subtle Geometric Academic Watermark Circles -->
+    <circle cx="212" cy="275" r="145" fill="none" stroke="${accent}" stroke-opacity="0.08" stroke-width="1.5"/>
+    <circle cx="212" cy="275" r="115" fill="none" stroke="${accent}" stroke-opacity="0.06" stroke-width="1"/>
 
-    <line x1="80" y1="365" x2="320" y2="365" stroke="url(#gold)" stroke-width="2"/>
+    <!-- 3D Hardcover Book Spine & Crease -->
+    <rect x="0" y="0" width="32" height="560" fill="url(#spineGrad)"/>
+    <line x1="32" y1="0" x2="32" y2="560" stroke="#000000" stroke-opacity="0.5" stroke-width="1.5"/>
+    <line x1="34" y1="0" x2="34" y2="560" stroke="#ffffff" stroke-opacity="0.18" stroke-width="1"/>
 
-    <!-- Author & Edition -->
-    <text x="200" y="405" fill="#e2e8f0" font-family="system-ui, -apple-system, sans-serif" font-size="14" font-weight="600" text-anchor="middle">${cleanAuthor}</text>
-    <text x="200" y="430" fill="#94a3b8" font-family="system-ui, -apple-system, sans-serif" font-size="11" text-anchor="middle">Édition Académique Universitaire</text>
+    <!-- Embossed Double Gold Frame -->
+    <rect x="46" y="22" width="330" height="516" rx="6" fill="none" stroke="url(#goldFoil)" stroke-opacity="0.55" stroke-width="1.5"/>
+    <rect x="53" y="29" width="316" height="502" rx="4" fill="none" stroke="${accent}" stroke-opacity="0.25" stroke-width="1"/>
 
-    <!-- DRM Seal Badge -->
-    <rect x="110" y="480" width="180" height="26" rx="13" fill="#000000" fill-opacity="0.6" stroke="#10b981" stroke-width="1"/>
-    <circle cx="125" cy="493" r="4" fill="#10b981"/>
-    <text x="205" y="497" fill="#6ee7b7" font-family="system-ui, -apple-system, sans-serif" font-size="9" font-weight="bold" text-anchor="middle">FAC EN PDF · DRM IN-APP</text>
+    <!-- Top Publisher Band -->
+    <rect x="64" y="44" width="294" height="26" rx="4" fill="#000000" fill-opacity="0.45"/>
+    <text x="211" y="61" fill="${accentLight}" font-family="system-ui, -apple-system, sans-serif" font-size="9.5" font-weight="bold" letter-spacing="1.6" text-anchor="middle">${badgeLabel}</text>
+
+    <!-- Academic Crest Emblem -->
+    <g transform="translate(211, 126)">
+      <circle cx="0" cy="0" r="30" fill="#000000" fill-opacity="0.28" stroke="url(#goldFoil)" stroke-width="1.5"/>
+      <polygon points="0,-16 20,-6 0,4 -20,-6" fill="url(#goldFoil)" fill-opacity="0.9"/>
+      <path d="M-12,-1 L-12,9 C-6,13 6,13 12,9 L12,-1" fill="none" stroke="${accentLight}" stroke-width="1.8"/>
+      <line x1="20" y1="-6" x2="20" y2="8" stroke="${accentLight}" stroke-width="1.5"/>
+      <circle cx="20" cy="10" r="2.2" fill="${accentLight}"/>
+    </g>
+
+    <!-- Title Block Panel -->
+    <rect x="62" y="175" width="298" height="175" rx="8" fill="#000000" fill-opacity="0.25" stroke="${accent}" stroke-opacity="0.2" stroke-width="1"/>
+    ${titleSvgLines}
+
+    <!-- Gold Divider -->
+    <line x1="95" y1="372" x2="327" y2="372" stroke="url(#goldFoil)" stroke-width="2"/>
+    <polygon points="211,366 217,372 211,378 205,372" fill="${accentLight}"/>
+
+    <!-- Author & Academic Edition -->
+    <text x="211" y="408" fill="#f8fafc" font-family="Georgia, serif" font-size="14" font-weight="bold" text-anchor="middle">${escapeXml(rawAuthor)}</text>
+    <text x="211" y="432" fill="${accentLight}" fill-opacity="0.85" font-family="system-ui, sans-serif" font-size="9.5" letter-spacing="1" text-anchor="middle">${seriesLabel}</text>
+
+    <!-- Bottom Official Edition Seal -->
+    <rect x="106" y="476" width="210" height="28" rx="14" fill="#000000" fill-opacity="0.55" stroke="url(#goldFoil)" stroke-width="1"/>
+    <text x="211" y="494" fill="${accentLight}" font-family="system-ui, sans-serif" font-size="9.5" font-weight="bold" letter-spacing="1.2" text-anchor="middle">FAC EN PDF · ÉDITION 2026</text>
   </svg>`;
 
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
@@ -180,9 +268,10 @@ export const getStoredBooks = (): Book[] => {
   const enhancedMocks = MOCK_BOOKS.map((b) => ({
     ...b,
     publicPriceMAD: b.publicPriceMAD || (b.isFree ? 0 : Math.round(b.priceMAD * 1.5)),
-    coverImage: b.coverImage.startsWith('/src/')
-      ? b.coverImage.replace('/src/', '/')
-      : b.coverImage,
+    coverImage:
+      b.coverImage && (b.coverImage.startsWith('data:') || b.coverImage.startsWith('http'))
+        ? b.coverImage
+        : generateDefaultCoverSvg(b.titleAr || b.title, b.author, b.faculty),
   }));
 
   const stored = safeGet<Book[] | null>(KEYS.BOOKS, null);
@@ -191,16 +280,30 @@ export const getStoredBooks = (): Book[] => {
     return enhancedMocks;
   }
 
-  // Ensure any newly added mock books (e.g. book-science-politique) are seamlessly merged
-  const storedIds = new Set(stored.map((b) => b.id));
+  // Refresh mock book covers & dual pricing while preserving any real professor-uploaded books
+  const mockById = new Map(enhancedMocks.map((m) => [m.id, m]));
+  const updatedStored = stored.map((item) => {
+    const freshMock = mockById.get(item.id);
+    if (freshMock) {
+      return {
+        ...item,
+        publicPriceMAD: freshMock.publicPriceMAD,
+        coverImage: freshMock.coverImage,
+      };
+    }
+    return item;
+  });
+
+  const storedIds = new Set(updatedStored.map((b) => b.id));
   const missingMocks = enhancedMocks.filter((b) => !storedIds.has(b.id));
   if (missingMocks.length > 0) {
-    const merged = [...missingMocks, ...stored];
+    const merged = [...updatedStored, ...missingMocks];
     safeSet(KEYS.BOOKS, merged);
     return merged;
   }
 
-  return stored;
+  safeSet(KEYS.BOOKS, updatedStored);
+  return updatedStored;
 };
 
 export const saveStoredBooks = (books: Book[]): void => {

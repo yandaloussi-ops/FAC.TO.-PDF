@@ -171,18 +171,18 @@ export const BookCatalog: React.FC<BookCatalogProps> = ({
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-      {/* Return to Home Bar */}
+      {/* Prominent Return / Back Bar */}
       {onReturnHome && (
-        <div className="mb-6 pb-3 border-b border-stone-200/80 flex items-center justify-between">
+        <div className="mb-6 pb-4 border-b border-stone-200/80 flex flex-wrap items-center justify-between gap-3">
           <button
             onClick={onReturnHome}
-            className="flex items-center gap-1.5 text-xs font-bold text-amber-800 hover:text-amber-950 bg-amber-50 hover:bg-amber-100 px-3 py-1.5 rounded-lg border border-amber-200 transition-colors cursor-pointer"
+            className="flex items-center gap-2 text-xs sm:text-sm font-black text-amber-400 hover:text-amber-300 bg-stone-900 hover:bg-stone-800 px-5 py-2.5 rounded-2xl border-2 border-amber-500/50 transition-all cursor-pointer shadow-md hover:-translate-y-0.5"
           >
-            <span>←</span>
-            <span>{lang === 'fr' ? 'Revenir à la page d\'Accueil' : 'العودة إلى الصفحة الرئيسية'}</span>
+            <span className="text-base">{lang === 'fr' ? '←' : '→'}</span>
+            <span>{lang === 'fr' ? 'Retour à la page d\'Accueil' : 'العودة إلى الخلف · الصفحة الرئيسية'}</span>
           </button>
 
-          <span className="text-xs text-stone-500 font-medium">
+          <span className="text-xs text-stone-600 font-bold bg-stone-100 px-3 py-1.5 rounded-xl border border-stone-200">
             {lang === 'fr' ? 'Bibliothèque Numérique Universitaire Publique' : 'المعرض العام لمكتبة المقررات الجامعية'}
           </span>
         </div>
@@ -459,8 +459,16 @@ export const BookCatalog: React.FC<BookCatalogProps> = ({
                         {lang === 'fr' ? 'Gratuit' : 'مجاني'}
                       </span>
                     ) : (
-                      <div className="text-base font-black text-stone-900 font-mono">
-                        {book.priceMAD} <span className="text-xs font-normal text-stone-500">DH</span>
+                      <div className="flex flex-col items-end">
+                        <div className="text-base font-black text-emerald-700 font-mono">
+                          {book.priceMAD} <span className="text-xs font-bold">{lang === 'fr' ? 'DH (Étudiant)' : 'درهم (مدعم)'}</span>
+                        </div>
+                        <div className="text-[11px] text-stone-500 font-mono">
+                          {lang === 'fr' ? 'Prix original :' : 'الأصلي:'}{' '}
+                          <span className="line-through text-rose-500/80 font-bold">
+                            {book.publicPriceMAD || Math.round(book.priceMAD * 1.5)} {lang === 'fr' ? 'DH' : 'درهم'}
+                          </span>
+                        </div>
                       </div>
                     )}
                   </div>

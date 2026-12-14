@@ -26,10 +26,9 @@ export const BookCard: React.FC<BookCardProps> = ({
     book.coverImage || generateDefaultCoverSvg(book.title, book.author, book.faculty)
   );
 
-  // If visitor mode is active, display the visitor public price (or 1.5x subsidized price)
-  const effectivePrice = isVisitorMode
-    ? book.publicPriceMAD || (book.isFree ? 0 : Math.round(book.priceMAD * 1.5))
-    : book.priceMAD;
+  // Dual Pricing: Always compute both Subsidized Student Price & Original Public Price
+  const studentPrice = Number(book.priceMAD ?? 0);
+  const originalPrice = book.publicPriceMAD || (book.isFree ? 0 : Math.round(studentPrice * 1.5));
 
   const handleCoverClick = () => {
     if (isAcquired) {
@@ -144,30 +143,51 @@ export const BookCard: React.FC<BookCardProps> = ({
           </p>
         </div>
 
-        {/* Action and Price footer */}
+        {/* Action and Dual Price footer (Subsidized Student Price + Original Price) */}
         <div className="pt-3 border-t border-stone-100 flex items-center justify-between gap-2">
-          <div>
+          <div className="min-w-0">
             {book.isFree ? (
-              <span className="text-sm font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md">
+              <span className="text-sm font-bold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-lg border border-emerald-200">
                 {lang === 'fr' ? 'Gratuit' : 'مجاني'}
               </span>
             ) : (
-              <div className="flex flex-col">
-                <div className="text-stone-950 font-black text-sm tabular-nums flex items-baseline gap-1">
-                  <span>{effectivePrice}</span>
-                  <span className="text-xs font-semibold text-stone-500">
+              <div className="flex flex-col gap-0.5">
+                <div className="flex items-baseline gap-1.5 flex-wrap">
+                  <span className="text-emerald-700 font-black text-base tabular-nums">
+                    {isVisitorMode ? originalPrice : studentPrice}{' '}
+                    <span className="text-[11px] font-bold">
+                      {lang === 'fr' ? 'DH' : 'درهم'}
+                    </span>
+                  </span>
+                  <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200">
+                    {isVisitorMode
+                      ? lang === 'fr'
+                        ? 'Tarif Public'
+                        : 'الثمن الأصلي'
+                      : lang === 'fr'
+                      ? 'Tarif Étudiant'
+                      : 'الثمن المدعم'}
+                  </span>
+                </div>
+                <div className="text-[11px] text-stone-500 flex items-center gap-1">
+                  <span>
+                    {isVisitorMode
+                      ? lang === 'fr'
+                        ? 'Tarif étudiant :'
+                        : 'الثمن المدعم للطلبة:'
+                      : lang === 'fr'
+                      ? 'Prix original :'
+                      : 'الثمن الأصلي:'}
+                  </span>
+                  <span
+                    className={`font-mono font-bold ${
+                      isVisitorMode ? 'text-emerald-700' : 'line-through text-rose-500/80'
+                    }`}
+                  >
+                    {isVisitorMode ? studentPrice : originalPrice}{' '}
                     {lang === 'fr' ? 'DH' : 'درهم'}
                   </span>
                 </div>
-                {isVisitorMode ? (
-                  <span className="text-[10px] text-amber-700 font-semibold">
-                    {lang === 'fr' ? 'Tarif public visiteur' : 'سعر العموم غير مدعوم'}
-                  </span>
-                ) : (
-                  <span className="text-[10px] text-emerald-700 font-semibold">
-                    {lang === 'fr' ? 'Tarif étudiant subventionné' : 'سعر مدعوم للطلبة'}
-                  </span>
-                )}
               </div>
             )}
           </div>
