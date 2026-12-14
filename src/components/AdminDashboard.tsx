@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { 
   Book, Key, Users, GraduationCap, Building2, Building, Receipt, ArrowLeftRight, 
   Plus, ShieldCheck, RefreshCw, Trash2, Ban, CheckCircle, Upload, Phone, ExternalLink,
-  CreditCard, CheckCircle2, AlertCircle, X, DollarSign, Wallet, RotateCcw, Smartphone
+  CreditCard, CheckCircle2, AlertCircle, X, DollarSign, Wallet, RotateCcw, Smartphone, Edit2
 } from 'lucide-react';
 import { 
   subscribeToBooks, 
@@ -39,6 +39,13 @@ export const AdminDashboard: React.FC<{ books?: any[]; professors?: any[]; lang?
   const [payoutAmount, setPayoutAmount] = useState<number>(0);
   const [payoutRef, setPayoutRef] = useState<string>('');
   const [isSubmittingPayout, setIsSubmittingPayout] = useState(false);
+
+  // Edit Student Modal State (Synchronizes directly with Professor Portal)
+  const [editingStudent, setEditingStudent] = useState<any | null>(null);
+  const [editStudentName, setEditStudentName] = useState<string>('');
+  const [editStudentEmail, setEditStudentEmail] = useState<string>('');
+  const [editStudentPhone, setEditStudentPhone] = useState<string>('');
+  const [isSavingStudentEdit, setIsSavingStudentEdit] = useState(false);
 
   // Sync with props if they change
   useEffect(() => {
@@ -101,17 +108,49 @@ export const AdminDashboard: React.FC<{ books?: any[]; professors?: any[]; lang?
   const displayBooks = internalBooks.length > 0 ? internalBooks : books;
   const displayProfessors = internalProfessors.length > 0 ? internalProfessors : professors;
 
-  // 1. Licences DRM Actives : Source unique et souveraine de vérité financière (exclut les révoquées et les données fictives / فلان الفلاني)
-  const activeDrmCodes = drmCodes.filter(c => 
-    c.status !== 'revoked' &&
-    !c.studentName?.includes('فلان الفلاني') &&
-    c.studentEmail !== 'etudiant@univ.ac.ma'
-  );
+  // Helper: Resolve exact book price & author from drm_key + books + paymentOrders
+  const resolveKeyPriceAndAuthor = React.useCallback((c: any) => {
+    const keyCode = c.key || c.code || '';
+    const matchedOrder = paymentOrders.find(
+      (o) =>
+        (keyCode && o.drmKey && o.drmKey === keyCode) ||
+        (c.bookId && o.bookId === c.bookId && o.bookPrice)
+    );
+    const matchedBook = displayBooks.find(
+      (b) =>
+        (c.bookId && b.id === c.bookId) ||
+        (c.bookTitle && b.title && b.title.trim().toLowerCase() === c.bookTitle.trim().toLowerCase())
+    );
+    const price = Number(
+      c.price ??
+        c.bookPrice ??
+        matchedBook?.priceMAD ??
+        matchedBook?.price ??
+        matchedOrder?.bookPrice ??
+        23
+    );
+    const author = c.bookAuthor || matchedBook?.author || matchedOrder?.bookAuthor || '';
+    return { price, author };
+  }, [paymentOrders, displayBooks]);
+
+  // 1. Licences DRM Actives : Source unique et souveraine de vérité financière (uniquement status === 'active' et compte non suspendu)
+  const activeDrmCodes = React.useMemo(() => {
+    return drmCodes.filter((c) => {
+      if (c.status !== 'active') return false;
+      if (c.studentName?.includes('فلان الفلاني') || c.studentEmail === 'etudiant@univ.ac.ma') return false;
+      if (c.studentSuspended === true) return false;
+      const rawEmail = (c.studentEmail || '').trim().toLowerCase();
+      if (rawEmail) {
+        const st = students.find((s) => (s.email || '').trim().toLowerCase() === rawEmail);
+        if (st && st.status === 'suspended') return false;
+      }
+      return true;
+    });
+  }, [drmCodes, students]);
 
   // 2. Calculs Financiers Globaux (Strictement calculés à partir des clés DRM actives vérifiées)
   const totalGross = activeDrmCodes.reduce((sum, c) => {
-    const book = internalBooks.find(b => b.id === c.bookId || b.title === c.bookTitle);
-    const price = Number(c.price || c.bookPrice || book?.priceMAD || book?.price || 23);
+    const { price } = resolveKeyPriceAndAuthor(c);
     return sum + price;
   }, 0);
   const platformPart = Math.round(totalGross * 0.20 * 100) / 100;
@@ -119,34 +158,42 @@ export const AdminDashboard: React.FC<{ books?: any[]; professors?: any[]; lang?
   const totalPaidToProfessors = payouts.reduce((sum, p) => sum + (Number(p.amountMAD) || 0), 0);
   const totalPendingPayouts = Math.max(0, Math.round((authorsPart - totalPaidToProfessors) * 100) / 100);
 
-  // 3. Liste Filtrée : Uniquement les étudiants disposant d'au moins un مفتاح نشط (Active DRM Key)
+  // 3. Liste des étudiants détenteurs de clés non révoquées (inclut les suspendus pour permettre à l'Admin de les réactiver ou modifier)
   const activeStudentsWithKeys = React.useMemo(() => {
     const studentMap = new Map<string, any>();
+    const manageKeys = drmCodes.filter(
+      (c) =>
+        c.status === 'active' &&
+        !c.studentName?.includes('فلان الفلاني') &&
+        c.studentEmail !== 'etudiant@univ.ac.ma'
+    );
 
-    activeDrmCodes.forEach((c) => {
+    manageKeys.forEach((c) => {
       const rawEmail = (c.studentEmail || '').trim().toLowerCase();
       const rawPhone = (c.studentPhone || '').replace(/\D/g, '');
       const studentIdentifier = rawEmail || (rawPhone ? `phone_${rawPhone}` : `id_${c.studentId || c.id}`);
 
-      // Recherche correspondante dans la collection students
-      const matchedProfile = students.find(s => {
+      const matchedProfiles = students.filter(s => {
         const sEmail = (s.email || '').trim().toLowerCase();
         const sPhone = (s.phone || '').replace(/\D/g, '');
         if (rawEmail && sEmail && rawEmail === sEmail) return true;
         if (rawPhone && sPhone && (rawPhone === sPhone || rawPhone.endsWith(sPhone.slice(-8)) || sPhone.endsWith(rawPhone.slice(-8)))) return true;
-        if (c.studentId && s.id && c.studentId === s.id) return true;
+        if (c.studentId && (s.id === c.studentId || s.studentId === c.studentId)) return true;
         return false;
       });
+      const matchedProfile = matchedProfiles[0];
+      const isSusp = matchedProfiles.some(p => p.status === 'suspended') || c.studentSuspended === true;
 
       if (!studentMap.has(studentIdentifier)) {
         studentMap.set(studentIdentifier, {
-          id: matchedProfile?.id || c.studentId || c.id,
-          docId: matchedProfile?.id || null,
+          id: matchedProfile?.id || (rawEmail ? rawEmail.replace(/[^a-z0-9]/g, '_') : (c.studentId || c.id)),
+          docId: matchedProfile?.id || (rawEmail ? rawEmail.replace(/[^a-z0-9]/g, '_') : null),
+          allDocIds: matchedProfiles.map(p => p.id),
           fullName: matchedProfile?.fullName || matchedProfile?.name || c.studentName || 'Étudiant',
           name: matchedProfile?.name || matchedProfile?.fullName || c.studentName || 'Étudiant',
           email: matchedProfile?.email || c.studentEmail || '-',
           phone: matchedProfile?.phone || c.studentPhone || '',
-          status: matchedProfile?.status || 'active',
+          status: isSusp ? 'suspended' : (matchedProfile?.status || 'active'),
           keys: [c],
           acquiredBookTitles: [c.bookTitle || 'Livre']
         });
@@ -160,7 +207,7 @@ export const AdminDashboard: React.FC<{ books?: any[]; professors?: any[]; lang?
     });
 
     return Array.from(studentMap.values());
-  }, [activeDrmCodes, students]);
+  }, [drmCodes, students]);
 
   // Helper date formatter
   const formatDate = (val: any) => {
@@ -171,44 +218,118 @@ export const AdminDashboard: React.FC<{ books?: any[]; professors?: any[]; lang?
     return isNaN(d.getTime()) ? '-' : d.toLocaleDateString('fr-FR');
   };
 
-  // Helper pour calculer les statistiques d'un professeur en temps réel (Strictement basé sur les clés DRM actives)
+  // Helper pour calculer les statistiques d'un professeur en temps réel (Strictement basé sur les clés DRM actives + paymentOrders)
   const getProfStats = (p: any) => {
-    // Clés DRM actives relatives aux ouvrages de cet enseignant
+    const profNameClean = (p?.fullName || '').replace(/^pr\.?\s*/i, '').trim().toLowerCase();
     const profActiveKeys = activeDrmCodes.filter(c => {
-      const book = internalBooks.find(b => b.id === c.bookId || b.title === c.bookTitle);
-      const authorMatch = (c.bookAuthor && p.fullName && c.bookAuthor.toLowerCase().includes(p.fullName.toLowerCase())) ||
-                          (book?.author && p.fullName && book.author.toLowerCase().includes(p.fullName.toLowerCase())) ||
-                          (book?.professorId && book.professorId === p.id);
-      const titleMatch = (c.bookTitle && p.module && c.bookTitle.toLowerCase().includes(p.module.toLowerCase())) ||
-                         (book?.module && p.module && book.module.toLowerCase().includes(p.module.toLowerCase()));
+      const { author } = resolveKeyPriceAndAuthor(c);
+      const book = displayBooks.find(b => b.id === c.bookId || b.title === c.bookTitle);
+      const authorClean = (author || '').replace(/^pr\.?\s*/i, '').trim().toLowerCase();
+      const authorMatch =
+        (profNameClean && authorClean && (authorClean.includes(profNameClean) || profNameClean.includes(authorClean))) ||
+        (book?.professorId && book.professorId === p.id);
+      const titleMatch =
+        (c.bookTitle && p.module && c.bookTitle.toLowerCase().includes(p.module.toLowerCase())) ||
+        (book?.module && p.module && book.module.toLowerCase().includes(p.module.toLowerCase()));
       return Boolean(authorMatch || titleMatch);
     });
 
     const salesCount = profActiveKeys.length;
     const grossMAD = profActiveKeys.reduce((sum, c) => {
-      const book = internalBooks.find(b => b.id === c.bookId || b.title === c.bookTitle);
-      const price = Number(c.price || c.bookPrice || book?.priceMAD || book?.price || 23);
+      const { price } = resolveKeyPriceAndAuthor(c);
       return sum + price;
     }, 0);
     const royaltiesMAD = Math.round(grossMAD * 0.80 * 100) / 100;
+    const platformShareMAD = Math.round(grossMAD * 0.20 * 100) / 100;
 
     // Virements déjà effectués pour ce professeur
     const profPayouts = payouts.filter(pay => pay.professorId === p.id || pay.professorName === p.fullName);
     const paidMAD = profPayouts.reduce((sum, pay) => sum + (Number(pay.amountMAD) || 0), (Number(p.paidAmountMAD) || 0));
     const pendingMAD = Math.max(0, Math.round((royaltiesMAD - paidMAD) * 100) / 100);
 
-    return { salesCount, grossMAD, royaltiesMAD, paidMAD, pendingMAD, profPayouts };
+    return { salesCount, grossMAD, royaltiesMAD, platformShareMAD, paidMAD, pendingMAD, profPayouts };
   };
 
-  // 1. Bouton Action: Toggling User Status (Geler / Activer)
-  const handleToggleUserStatus = async (collectionName: 'students' | 'professors', userId: string, currentStatus: string) => {
+  // 1. Bouton Action: Toggling User Status (Geler / Activer) — Synchronisé avec drm_keys & tous les docs étudiants
+  const handleToggleUserStatus = async (collectionName: 'students' | 'professors', userId: string, currentStatus: string, studentObj?: any) => {
     try {
       const newStatus = currentStatus === 'suspended' ? 'active' : 'suspended';
       const userRef = doc(db, collectionName, userId);
       await setDoc(userRef, { status: newStatus, updatedAt: new Date().toISOString() }, { merge: true });
+
+      if (collectionName === 'students' && studentObj) {
+        const docIds = Array.from(new Set([...(studentObj.allDocIds || []), studentObj.docId, userId])).filter(Boolean);
+        for (const dId of docIds) {
+          try {
+            await setDoc(doc(db, 'students', dId), { status: newStatus, updatedAt: new Date().toISOString() }, { merge: true });
+          } catch {}
+        }
+        if (Array.isArray(studentObj.keys)) {
+          for (const k of studentObj.keys) {
+            try {
+              await updateDoc(doc(db, 'drm_keys', k.id), {
+                studentSuspended: newStatus === 'suspended',
+                updatedAt: new Date().toISOString(),
+              });
+            } catch {}
+          }
+        }
+      }
     } catch (err) {
       console.error("Error toggling user status:", err);
       alert("Erreur lors de la mise à jour du statut (تجميد / تنشيط).");
+    }
+  };
+
+  // 1.5. Sauvegarder la modification des informations d'un étudiant (Synchronisation instantanée avec le Profil Professeur)
+  const handleSaveStudentEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingStudent) return;
+    setIsSavingStudentEdit(true);
+    try {
+      const cleanName = editStudentName.trim();
+      const cleanEmail = editStudentEmail.trim().toLowerCase();
+      const cleanPhone = editStudentPhone.trim();
+
+      const targetDocIds = Array.from(
+        new Set([
+          ...(editingStudent.allDocIds || []),
+          editingStudent.docId,
+          cleanEmail ? cleanEmail.replace(/[^a-z0-9]/g, '_') : null,
+        ])
+      ).filter(Boolean) as string[];
+
+      for (const dId of targetDocIds) {
+        await setDoc(
+          doc(db, 'students', dId),
+          {
+            fullName: cleanName,
+            name: cleanName,
+            email: cleanEmail,
+            phone: cleanPhone,
+            updatedAt: new Date().toISOString(),
+          },
+          { merge: true }
+        );
+      }
+
+      if (Array.isArray(editingStudent.keys)) {
+        for (const k of editingStudent.keys) {
+          await updateDoc(doc(db, 'drm_keys', k.id), {
+            studentName: cleanName,
+            studentEmail: cleanEmail,
+            studentPhone: cleanPhone,
+            updatedAt: new Date().toISOString(),
+          });
+        }
+      }
+
+      setEditingStudent(null);
+    } catch (err) {
+      console.error('Error updating student info:', err);
+      alert('Erreur lors de la mise à jour des données de l\'étudiant.');
+    } finally {
+      setIsSavingStudentEdit(false);
     }
   };
 
@@ -269,13 +390,20 @@ export const AdminDashboard: React.FC<{ books?: any[]; professors?: any[]; lang?
     if (!window.confirm("Êtes-vous sûr de vouloir supprimer définitivement cet élément (سلة المهملات) ؟\nCette action est irréversible.")) return;
     try {
       if (type === 'student') {
-        try {
-          await deleteDoc(doc(db, 'students', id));
-        } catch (e) {
-          console.warn("Could not delete from students collection:", e);
+        const studentObj = activeStudentsWithKeys.find(
+          (s) => s.id === id || s.docId === id || (Array.isArray(s.allDocIds) && s.allDocIds.includes(id))
+        );
+        const docIds = Array.from(
+          new Set([id, studentObj?.docId, ...(studentObj?.allDocIds || [])])
+        ).filter(Boolean) as string[];
+        for (const dId of docIds) {
+          try {
+            await deleteDoc(doc(db, 'students', dId));
+          } catch (e) {
+            console.warn("Could not delete from students collection:", e);
+          }
         }
-        // Supprimer également les clés DRM associées pour un nettoyage complet
-        const studentObj = activeStudentsWithKeys.find(s => s.id === id || s.docId === id);
+        // Supprimer également les clés DRM associées pour une synchronisation instantanée avec le profil enseignant
         if (studentObj?.keys) {
           for (const k of studentObj.keys) {
             try {
@@ -700,9 +828,10 @@ export const AdminDashboard: React.FC<{ books?: any[]; professors?: any[]; lang?
                   <tr className="border-b border-stone-200 bg-stone-50 text-stone-600">
                     <th className="p-3">ENSEIGNANT</th>
                     <th className="p-3">ÉTABLISSEMENT & RIB</th>
-                    <th className="p-3">VENTES CUMULÉES</th>
-                    <th className="p-3">DROITS DUS (80%)</th>
-                    <th className="p-3">RESTE À PAYER</th>
+                    <th className="p-3">VENTES</th>
+                    <th className="p-3">TOTAL BRUT (100%)</th>
+                    <th className="p-3">DROITS AUTEUR (80%)</th>
+                    <th className="p-3">PART PLATEFORME (20%)</th>
                     <th className="p-3">STATUT</th>
                     <th className="p-3">ACTIONS (CONTRÔLE)</th>
                   </tr>
@@ -722,8 +851,9 @@ export const AdminDashboard: React.FC<{ books?: any[]; professors?: any[]; lang?
                           <div className="text-[10px] font-mono text-stone-500">{p.bankRib || 'RIB non renseigné'}</div>
                         </td>
                         <td className="p-3 font-mono font-bold text-stone-900">{stats.salesCount} ventes</td>
+                        <td className="p-3 font-mono font-bold text-stone-800">{stats.grossMAD.toFixed(2)} DH</td>
                         <td className="p-3 font-bold text-blue-700">{stats.royaltiesMAD.toFixed(2)} DH</td>
-                        <td className="p-3 font-bold text-amber-700">{stats.pendingMAD.toFixed(2)} DH</td>
+                        <td className="p-3 font-bold text-amber-700">{stats.platformShareMAD.toFixed(2)} DH</td>
                         <td className="p-3">
                           <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
                             isSuspended ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'
@@ -849,9 +979,24 @@ export const AdminDashboard: React.FC<{ books?: any[]; professors?: any[]; lang?
                           </td>
                           <td className="p-3">
                             <div className="flex items-center gap-1.5">
+                              {/* Bouton 0: Modifier les données de l'étudiant (Synchronisation en temps réel avec le Profil Professeur) */}
+                              <button
+                                onClick={() => {
+                                  setEditingStudent(s);
+                                  setEditStudentName(s.fullName || s.name || '');
+                                  setEditStudentEmail(s.email && s.email !== '-' ? s.email : '');
+                                  setEditStudentPhone(s.phone || '');
+                                }}
+                                className="px-2 py-1 bg-stone-100 hover:bg-stone-200 text-stone-800 border border-stone-300 rounded-lg text-xs font-bold flex items-center gap-1 transition-colors cursor-pointer"
+                                title="Modifier les informations de l'étudiant (تعديل البيانات)"
+                              >
+                                <Edit2 size={12} />
+                                <span>{lang === 'fr' ? 'Modifier' : 'تعديل'}</span>
+                              </button>
+
                               {/* Bouton 1: Geler / Débloquer l'étudiant */}
                               <button
-                                onClick={() => handleToggleUserStatus('students', s.docId || s.id, s.status || 'active')}
+                                onClick={() => handleToggleUserStatus('students', s.docId || s.id, s.status || 'active', s)}
                                 className={`px-2 py-1 rounded-lg text-xs font-bold flex items-center gap-1 transition-colors cursor-pointer ${
                                   isSuspended
                                     ? 'bg-emerald-600 hover:bg-emerald-500 text-white'
@@ -1057,6 +1202,101 @@ export const AdminDashboard: React.FC<{ books?: any[]; professors?: any[]; lang?
                   className="flex-1 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-lg transition-colors cursor-pointer shadow-sm flex items-center justify-center gap-1.5"
                 >
                   {isSubmittingPayout ? 'Enregistrement...' : 'Valider le Virement'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================= */}
+      {/* Modal: Modifier les Données d'un Étudiant (Sync Temps Réel) */}
+      {/* ========================================================= */}
+      {editingStudent && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
+          <div className="bg-white rounded-2xl shadow-xl max-w-md w-full p-6 border border-stone-200 animate-in fade-in zoom-in-95">
+            <div className="flex justify-between items-center mb-4">
+              <div className="flex items-center gap-2 text-stone-900">
+                <Edit2 className="text-amber-600" size={18} />
+                <h3 className="font-bold text-base">Modifier la Fiche Étudiant</h3>
+              </div>
+              <button
+                onClick={() => setEditingStudent(null)}
+                className="text-stone-400 hover:text-stone-600 p-1 cursor-pointer"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveStudentEdit} className="space-y-4 text-xs">
+              <div>
+                <label className="block text-stone-600 font-semibold mb-1">Nom Complet de l'Étudiant</label>
+                <input
+                  type="text"
+                  required
+                  value={editStudentName}
+                  onChange={(e) => setEditStudentName(e.target.value)}
+                  className="w-full p-2.5 border border-stone-300 rounded-lg text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-amber-500"
+                />
+              </div>
+
+              <div>
+                <label className="block text-stone-600 font-semibold mb-1">Adresse E-mail</label>
+                <input
+                  type="email"
+                  required
+                  value={editStudentEmail}
+                  onChange={(e) => setEditStudentEmail(e.target.value)}
+                  className="w-full p-2.5 border border-stone-300 rounded-lg text-xs font-mono focus:outline-none focus:ring-2 focus:ring-amber-500"
+                />
+              </div>
+
+              <div>
+                <label className="block text-stone-600 font-semibold mb-1">Téléphone / WhatsApp</label>
+                <input
+                  type="tel"
+                  value={editStudentPhone}
+                  onChange={(e) => setEditStudentPhone(e.target.value)}
+                  className="w-full p-2.5 border border-stone-300 rounded-lg text-xs font-mono focus:outline-none focus:ring-2 focus:ring-amber-500"
+                />
+              </div>
+
+              {/* Quick management of student's individual book licenses */}
+              {Array.isArray(editingStudent.keys) && editingStudent.keys.length > 0 && (
+                <div className="p-3 bg-stone-50 border border-stone-200 rounded-xl space-y-2">
+                  <div className="font-bold text-stone-700">Livres associés ({editingStudent.keys.length}) :</div>
+                  {editingStudent.keys.map((k: any) => (
+                    <div key={k.id} className="flex items-center justify-between gap-2 bg-white p-2 rounded-lg border border-stone-200">
+                      <span className="font-semibold text-stone-800 truncate">{k.bookTitle || k.bookId}</span>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await handleToggleDrmStatus(k.id, k.status || 'active');
+                          setEditingStudent(null);
+                        }}
+                        className="px-2 py-1 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded text-[11px] font-bold cursor-pointer shrink-0"
+                      >
+                        Retirer / Révoquer
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <div className="flex gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setEditingStudent(null)}
+                  className="flex-1 py-2.5 border border-stone-300 hover:bg-stone-50 text-stone-700 font-bold rounded-lg transition-colors cursor-pointer"
+                >
+                  Annuler
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSavingStudentEdit}
+                  className="flex-1 py-2.5 bg-amber-500 hover:bg-amber-400 text-stone-950 font-black rounded-lg transition-colors cursor-pointer shadow-sm"
+                >
+                  {isSavingStudentEdit ? 'Synchronisation...' : 'Enregistrer & Synchroniser'}
                 </button>
               </div>
             </form>

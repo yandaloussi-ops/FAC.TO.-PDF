@@ -30,6 +30,14 @@ import {
   Share2,
   QrCode,
   Loader2,
+  Users,
+  Search,
+  Copy,
+  Check,
+  ArrowLeft,
+  ArrowRight,
+  Calculator,
+  Phone,
 } from 'lucide-react';
 import * as pdfjsLib from 'pdfjs-dist';
 import { generateDefaultCoverSvg } from '../utils/storage';
@@ -146,99 +154,311 @@ const [profPdfToast, setProfPdfToast] = useState<string | null>(null);
   const [uploadedPdfFile, setUploadedPdfFile] = useState<File | null>(null);
   const [isProcessingPdf, setIsProcessingPdf] = useState(false);
 
-  const profBooks = books.filter(
-    (b) =>
-      b.author.includes(professor.fullName.replace('Pr. ', '')) ||
-      b.author.includes(professor.fullName)
-  );
+  // Dedicated Student Buyers View State (Cleanly toggleable & filterable per book)
+  const [isStudentListOpen, setIsStudentListOpen] = useState<boolean>(false);
+  const [selectedBookFilter, setSelectedBookFilter] = useState<string>('ALL');
+  const [studentSearchQuery, setStudentSearchQuery] = useState<string>('');
+  const [copiedPlatformAccount, setCopiedPlatformAccount] = useState<boolean>(false);
 
-  // Real-time synchronization with Firestore (drm_keys & payouts)
-  // حصر العمليات الحسابية وقائمة الطلبة على المفاتيح النشطة الحقيقية فقط (واستبعاد أي حسابات وهمية أو تجريبية كـ فلان الفلاني)
-  const [liveAcquisitions, setLiveAcquisitions] = useState<any[]>([]);
+  // Real-time Firestore collections for 100% synchronous reflection of any Admin edits
+  const [rawDrmKeys, setRawDrmKeys] = useState<any[]>([]);
+  const [rawOrders, setRawOrders] = useState<any[]>([]);
+  const [rawStudents, setRawStudents] = useState<any[]>([]);
+  const [cloudBooks, setCloudBooks] = useState<Book[]>([]);
   const [livePayouts, setLivePayouts] = useState<any[]>([]);
 
   useEffect(() => {
-    const profNameClean = (professor?.fullName || '').replace('Pr. ', '').trim().toLowerCase();
-
-    // 1. مزامنة فورية مع التراخيص النشطة الحقيقية (drm_keys)
-    const unsubDrm = onSnapshot(collection(db, 'drm_keys'), (snapshot) => {
-      const allKeys = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-
-      // تصفية صارمة: تراخيص نشطة فقط + استبعاد البيانات الوهمية والتجريبية (فلان الفلاني / etudiant@univ.ac.ma)
-      const validActiveKeys = allKeys.filter(k => {
-        if (k.status === 'revoked') return false;
-        const studentName = (k.studentName || '').trim();
-        const studentEmail = (k.studentEmail || '').trim().toLowerCase();
-        if (studentName.includes('فلان الفلاني') || studentEmail === 'etudiant@univ.ac.ma') {
-          return false;
-        }
-        return true;
-      });
-
-      // مطابقة المؤلفات الخاصة بهذا الأستاذ
-      const myKeys = validActiveKeys.filter(k => {
-        const authorMatch = k.bookAuthor && profNameClean && (
-          k.bookAuthor.toLowerCase().includes(profNameClean) ||
-          profNameClean.includes(k.bookAuthor.toLowerCase().replace('pr. ', '').trim())
-        );
-        const titleMatch = profBooks.some(b => 
-          (b.id && k.bookId && b.id === k.bookId) || 
-          (b.title && k.bookTitle && b.title.trim().toLowerCase() === k.bookTitle.trim().toLowerCase()) ||
-          (b.module && k.bookTitle && k.bookTitle.toLowerCase().includes(b.module.toLowerCase()))
-        );
-        return authorMatch || titleMatch;
-      });
-
-      // تحويل المفاتيح النشطة إلى سجلات اقتناء دقيقة ومؤكدة
-      const mappedAcquisitions = myKeys.map(k => {
-        const matchingBook = profBooks.find(b => 
-          b.id === k.bookId || 
-          (b.title && k.bookTitle && b.title.trim().toLowerCase() === k.bookTitle.trim().toLowerCase())
-        ) || books.find(b => b.id === k.bookId || b.title === k.bookTitle);
-
-        const price = Number(k.price || k.bookPrice || matchingBook?.priceMAD || matchingBook?.price || 23);
-        const authorPart = Math.round(price * 0.80 * 100) / 100;
-
-        return {
-          id: k.id,
-          drmKey: k.key || k.code || k.id,
-          studentName: k.studentName || 'Étudiant',
-          studentEmail: k.studentEmail || '-',
-          studentPhone: k.studentPhone || '',
-          bookTitle: k.bookTitle || matchingBook?.title || 'Ouvrage',
-          bookPrice: price,
-          authorPart: authorPart,
-          status: 'active',
-          createdAt: k.createdAt || k.date
-        };
-      });
-
-      setLiveAcquisitions(mappedAcquisitions);
-    }, (err) => console.error("Error subscribing to drm keys:", err));
-
-    // 2. مزامنة فورية مع التحويلات البنكية المنفذة (payouts)
-    const unsubPayouts = onSnapshot(collection(db, 'payouts'), (snapshot) => {
-      const allPayouts = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-      
-      const myPays = allPayouts.filter(pay => {
-        return (pay.professorId && professor?.id && pay.professorId === professor.id) ||
-               (pay.professorName && profNameClean && pay.professorName.toLowerCase().includes(profNameClean));
-      });
-      setLivePayouts(myPays);
-    }, (err) => console.error("Error subscribing to prof payouts:", err));
+    const unsubDrm = onSnapshot(
+      collection(db, 'drm_keys'),
+      (snap) => setRawDrmKeys(snap.docs.map((d) => ({ id: d.id, ...d.data() }))),
+      (err) => console.error('Error subscribing to drm_keys:', err)
+    );
+    const unsubOrders = onSnapshot(
+      collection(db, 'paymentOrders'),
+      (snap) => setRawOrders(snap.docs.map((d) => ({ id: d.id, ...d.data() }))),
+      (err) => console.error('Error subscribing to paymentOrders:', err)
+    );
+    const unsubStudents = onSnapshot(
+      collection(db, 'students'),
+      (snap) => setRawStudents(snap.docs.map((d) => ({ id: d.id, ...d.data() }))),
+      (err) => console.error('Error subscribing to students:', err)
+    );
+    const unsubBooks = onSnapshot(
+      collection(db, 'books'),
+      (snap) => setCloudBooks(snap.docs.map((d) => ({ id: d.id, ...d.data() } as Book))),
+      (err) => console.error('Error subscribing to books:', err)
+    );
+    const unsubPayouts = onSnapshot(
+      collection(db, 'payouts'),
+      (snap) => setLivePayouts(snap.docs.map((d) => ({ id: d.id, ...d.data() }))),
+      (err) => console.error('Error subscribing to payouts:', err)
+    );
 
     return () => {
       unsubDrm();
+      unsubOrders();
+      unsubStudents();
+      unsubBooks();
       unsubPayouts();
     };
-  }, [professor?.fullName, professor?.id, profBooks, books]);
+  }, []);
 
-  // الحسابات المالية الحية المتطابقة 100% مع إدارة المنصة (مبنية حصراً على المفاتيح النشطة الفعالة)
+  const mergedCatalogBooks = React.useMemo(() => {
+    const map = new Map<string, Book>();
+    (books || []).forEach((b) => map.set(b.id, b));
+    (cloudBooks || []).forEach((b) => map.set(b.id, b));
+    return Array.from(map.values());
+  }, [books, cloudBooks]);
+
+  const profNameClean = (professor?.fullName || '').replace(/^pr\.?\s*/i, '').trim().toLowerCase();
+
+  const profBooks = React.useMemo(() => {
+    return mergedCatalogBooks.filter((b) => {
+      const bAuth = (b.author || '').replace(/^pr\.?\s*/i, '').trim().toLowerCase();
+      return Boolean(
+        profNameClean &&
+          bAuth &&
+          (bAuth.includes(profNameClean) || profNameClean.includes(bAuth))
+      );
+    });
+  }, [mergedCatalogBooks, profNameClean]);
+
+  // Helper: Format Firestore Timestamp or ISO date cleanly
+  const formatAcquisitionDate = (val: any) => {
+    if (!val) return '-';
+    if (val?.toDate) return val.toDate().toLocaleDateString('fr-FR');
+    if (val?.seconds) return new Date(val.seconds * 1000).toLocaleDateString('fr-FR');
+    const d = new Date(val);
+    return isNaN(d.getTime()) ? '-' : d.toLocaleDateString('fr-FR');
+  };
+
+  // Synchronous derivation of this professor's sales & pending orders (reflects Admin edits, freezes, revocations & deletions live)
+  const { liveAcquisitions, pendingAcquisitionsCount, perBookAccounting } = React.useMemo(() => {
+    const doesKeyBelongToProf = (k: any, resolvedAuthor: string) => {
+      const authClean = (resolvedAuthor || '').replace(/^pr\.?\s*/i, '').trim().toLowerCase();
+      if (profNameClean && authClean && (authClean.includes(profNameClean) || profNameClean.includes(authClean))) {
+        return true;
+      }
+      return profBooks.some(
+        (b) =>
+          (b.id && k.bookId && b.id === k.bookId) ||
+          (b.title && k.bookTitle && b.title.trim().toLowerCase() === k.bookTitle.trim().toLowerCase())
+      );
+    };
+
+    const activeRecords: any[] = [];
+    let pendingTotal = 0;
+    const pendingByBookKey = new Map<string, number>();
+
+    for (const k of rawDrmKeys) {
+      const rawName = (k.studentName || '').trim();
+      const rawEmail = (k.studentEmail || '').trim().toLowerCase();
+      if (rawName.includes('فلان الفلاني') || rawEmail === 'etudiant@univ.ac.ma') continue;
+      if (k.status === 'revoked') continue;
+
+      const keyCode = k.key || k.code || '';
+      const matchedOrder =
+        rawOrders.find((o) => keyCode && o.drmKey && o.drmKey === keyCode) ||
+        rawOrders.find((o) => k.bookId && o.bookId === k.bookId && o.bookPrice);
+      const matchedBook =
+        profBooks.find(
+          (b) =>
+            (b.id && k.bookId && b.id === k.bookId) ||
+            (b.title && k.bookTitle && b.title.trim().toLowerCase() === k.bookTitle.trim().toLowerCase())
+        ) ||
+        mergedCatalogBooks.find((b) => b.id === k.bookId || b.title === k.bookTitle);
+
+      const resolvedAuthor = k.bookAuthor || matchedBook?.author || matchedOrder?.bookAuthor || '';
+      if (!doesKeyBelongToProf(k, resolvedAuthor)) continue;
+
+      const bookGroupKey =
+        matchedBook?.id || k.bookId || (k.bookTitle || 'ouvrage').trim().toUpperCase();
+
+      if (k.status === 'pending' || k.status === 'en_attente') {
+        pendingTotal += 1;
+        pendingByBookKey.set(bookGroupKey, (pendingByBookKey.get(bookGroupKey) || 0) + 1);
+        continue;
+      }
+
+      if (k.status !== 'active') continue;
+      if (k.studentSuspended === true) continue;
+
+      // Cross-reference live students collection so Admin edits/suspensions sync immediately
+      const rawPhone = (k.studentPhone || '').replace(/\D/g, '');
+      const matchedStudents = rawStudents.filter((s) => {
+        const sEmail = (s.email || '').trim().toLowerCase();
+        const sPhone = (s.phone || '').replace(/\D/g, '');
+        if (rawEmail && sEmail && rawEmail === sEmail) return true;
+        if (rawPhone && rawPhone.length >= 8 && sPhone && (rawPhone === sPhone || rawPhone.endsWith(sPhone.slice(-8)))) return true;
+        if (k.studentId && (s.id === k.studentId || s.studentId === k.studentId)) return true;
+        return false;
+      });
+
+      if (matchedStudents.some((s) => s.status === 'suspended')) continue;
+      const liveStudent = matchedStudents[0];
+
+      const unitPrice = Number(
+        k.price ??
+          k.bookPrice ??
+          matchedBook?.priceMAD ??
+          (matchedBook as any)?.price ??
+          matchedOrder?.bookPrice ??
+          23
+      );
+      const authorPart = Math.round(unitPrice * 0.8 * 100) / 100;
+      const platformPart = Math.round((unitPrice - authorPart) * 100) / 100;
+
+      activeRecords.push({
+        id: k.id,
+        drmKey: keyCode || k.id,
+        bookKey: bookGroupKey,
+        bookId: matchedBook?.id || k.bookId || bookGroupKey,
+        bookTitle:
+          (lang === 'ar' && matchedBook?.titleAr ? matchedBook.titleAr : matchedBook?.title) ||
+          k.bookTitle ||
+          matchedOrder?.bookTitle ||
+          'Ouvrage',
+        rawBookTitle: k.bookTitle || matchedBook?.title || 'Ouvrage',
+        studentName: liveStudent?.fullName || liveStudent?.name || k.studentName || 'Étudiant',
+        studentId: liveStudent?.studentId || k.studentId || '',
+        studentEmail: liveStudent?.email || k.studentEmail || '-',
+        studentPhone: liveStudent?.phone || k.studentPhone || '',
+        bookPrice: unitPrice,
+        authorPart,
+        platformPart,
+        status: 'active',
+        createdAt: k.createdAt || matchedOrder?.createdAt || k.date,
+        timestampMs:
+          k.createdAt?.seconds
+            ? k.createdAt.seconds * 1000
+            : matchedOrder?.createdAt?.seconds
+            ? matchedOrder.createdAt.seconds * 1000
+            : 0,
+      });
+    }
+
+    // Sort newest acquisitions first
+    activeRecords.sort((a, b) => (b.timestampMs || 0) - (a.timestampMs || 0));
+
+    // Build Per-Book Detailed Accounting Map (includes published books + sold historical books)
+    const bookMap = new Map<
+      string,
+      {
+        bookKey: string;
+        bookObj: Book | null;
+        title: string;
+        unitPrice: number;
+        salesCount: number;
+        pendingCount: number;
+        grossMAD: number;
+        authorPartMAD: number;
+        platformPartMAD: number;
+        isPublishedInCatalog: boolean;
+      }
+    >();
+
+    for (const b of profBooks) {
+      const price = Number(b.priceMAD ?? (b as any).price ?? 0);
+      bookMap.set(b.id, {
+        bookKey: b.id,
+        bookObj: b,
+        title: lang === 'ar' && b.titleAr ? b.titleAr : b.title,
+        unitPrice: price,
+        salesCount: 0,
+        pendingCount: pendingByBookKey.get(b.id) || 0,
+        grossMAD: 0,
+        authorPartMAD: 0,
+        platformPartMAD: 0,
+        isPublishedInCatalog: true,
+      });
+    }
+
+    for (const rec of activeRecords) {
+      if (!bookMap.has(rec.bookKey)) {
+        bookMap.set(rec.bookKey, {
+          bookKey: rec.bookKey,
+          bookObj: null,
+          title: rec.bookTitle,
+          unitPrice: rec.bookPrice,
+          salesCount: 0,
+          pendingCount: pendingByBookKey.get(rec.bookKey) || 0,
+          grossMAD: 0,
+          authorPartMAD: 0,
+          platformPartMAD: 0,
+          isPublishedInCatalog: false,
+        });
+      }
+      const entry = bookMap.get(rec.bookKey)!;
+      entry.salesCount += 1;
+      entry.grossMAD = Math.round((entry.grossMAD + rec.bookPrice) * 100) / 100;
+      entry.authorPartMAD = Math.round((entry.authorPartMAD + rec.authorPart) * 100) / 100;
+      entry.platformPartMAD = Math.round((entry.platformPartMAD + rec.platformPart) * 100) / 100;
+    }
+
+    return {
+      liveAcquisitions: activeRecords,
+      pendingAcquisitionsCount: pendingTotal,
+      perBookAccounting: Array.from(bookMap.values()),
+    };
+  }, [rawDrmKeys, rawOrders, rawStudents, profBooks, mergedCatalogBooks, profNameClean, lang]);
+
+  const myFilteredPayouts = React.useMemo(() => {
+    return livePayouts.filter(
+      (pay) =>
+        (pay.professorId && professor?.id && pay.professorId === professor.id) ||
+        (pay.professorName && profNameClean && pay.professorName.toLowerCase().includes(profNameClean))
+    );
+  }, [livePayouts, professor?.id, profNameClean]);
+
+  // Global Financial Situation (100% Gross = 80% Author Net + 20% Platform Transfer Share)
   const effectiveSalesCount = liveAcquisitions.length;
-  const effectiveGrossMAD = liveAcquisitions.reduce((sum, item) => sum + (Number(item.bookPrice) || 0), 0);
-  const effectiveRoyaltiesMAD = Math.round(effectiveGrossMAD * 0.80 * 100) / 100;
-  const effectivePaidMAD = livePayouts.reduce((sum, pay) => sum + (Number(pay.amountMAD) || 0), (Number(professor.paidAmountMAD) || 0));
-  const effectivePendingPayoutMAD = Math.max(0, Math.round((effectiveRoyaltiesMAD - effectivePaidMAD) * 100) / 100);
+  const effectiveGrossMAD = Math.round(
+    liveAcquisitions.reduce((sum, item) => sum + (Number(item.bookPrice) || 0), 0) * 100
+  ) / 100;
+  const effectiveRoyaltiesMAD = Math.round(effectiveGrossMAD * 0.8 * 100) / 100;
+  const effectivePlatformShareMAD = Math.round((effectiveGrossMAD - effectiveRoyaltiesMAD) * 100) / 100;
+  const effectivePaidMAD = myFilteredPayouts.reduce(
+    (sum, pay) => sum + (Number(pay.amountMAD) || 0),
+    Number(professor.paidAmountMAD) || 0
+  );
+  const effectivePendingPayoutMAD = Math.max(
+    0,
+    Math.round((effectiveRoyaltiesMAD - effectivePaidMAD) * 100) / 100
+  );
+
+  // Filtered Student Buyers List for Dedicated View
+  const filteredStudentBuyers = React.useMemo(() => {
+    const q = studentSearchQuery.trim().toLowerCase();
+    return liveAcquisitions.filter((item) => {
+      if (selectedBookFilter !== 'ALL' && item.bookKey !== selectedBookFilter) return false;
+      if (!q) return true;
+      return (
+        (item.studentName || '').toLowerCase().includes(q) ||
+        (item.studentEmail || '').toLowerCase().includes(q) ||
+        (item.studentPhone || '').toLowerCase().includes(q) ||
+        (item.studentId || '').toLowerCase().includes(q) ||
+        (item.bookTitle || '').toLowerCase().includes(q)
+      );
+    });
+  }, [liveAcquisitions, selectedBookFilter, studentSearchQuery]);
+
+  const filteredListTotals = React.useMemo(() => {
+    const gross = Math.round(
+      filteredStudentBuyers.reduce((s, r) => s + (Number(r.bookPrice) || 0), 0) * 100
+    ) / 100;
+    const author = Math.round(gross * 0.8 * 100) / 100;
+    const platform = Math.round((gross - author) * 100) / 100;
+    return { count: filteredStudentBuyers.length, gross, author, platform };
+  }, [filteredStudentBuyers]);
+
+  const PLATFORM_CASH_PLUS_ACCOUNT = '835780030017922633209157';
+  const handleCopyPlatformAccount = async () => {
+    try {
+      await navigator.clipboard.writeText(PLATFORM_CASH_PLUS_ACCOUNT);
+      setCopiedPlatformAccount(true);
+      setTimeout(() => setCopiedPlatformAccount(false), 2500);
+    } catch {}
+  };
 
   const handleSimulatedFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
@@ -604,14 +824,11 @@ const [profPdfToast, setProfPdfToast] = useState<string | null>(null);
             ],
       };
       if (storedStoragePath) {
-        await saveBookFileRecord(newBookId, storedStoragePath, uploadedFileName || 'course.pdf');
+        await saveBookFileRecord(bookId, storedStoragePath, uploadedFileName || 'course.pdf');
       }
       // 1. حفظ بيانات الكتاب سحابياً في Firestore
       await saveBookToFirestore(newBook);
 
-  if (onUploadBook) {
-    onUploadBook(newBook);
-  }
       if (onUploadBook) {
         onUploadBook(newBook);
       }
@@ -755,463 +972,886 @@ const [profPdfToast, setProfPdfToast] = useState<string | null>(null);
           </button>
         </div>
 
-        {/* TAB 1: OVERVIEW & PUBLISHED BOOKS */}
+        {/* TAB 1: OVERVIEW, ACCOUNTING (GLOBAL + PER BOOK) & TOGGLEABLE STUDENT BUYERS LIST */}
         {activeTab === 'overview' && (
-          <div className="space-y-6">
-            {/* Session Status & Quick Déconnexion inside Tableau de Bord */}
-            <div className="p-3.5 bg-stone-50 border border-stone-200 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs">
+          <div className="space-y-6" dir={lang === 'fr' ? 'ltr' : 'rtl'}>
+            {/* Top Bar: Session Status + Dedicated Button to Open/Return or Close Student Buyers List */}
+            <div className="p-3.5 bg-stone-950 text-white border border-stone-800 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-md">
               <div className="flex items-center gap-3">
-                <div className="w-8 h-8 rounded-xl bg-emerald-100 text-emerald-800 flex items-center justify-center font-bold shrink-0">
-                  <ShieldCheck className="w-4 h-4 text-emerald-700" />
+                <div className="w-9 h-9 rounded-xl bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 flex items-center justify-center font-bold shrink-0">
+                  <Calculator className="w-4 h-4 text-emerald-400" />
                 </div>
                 <div>
-                  <div className="text-xs font-bold text-stone-900 flex items-center gap-2">
-                    <span>{lang === 'fr' ? 'Tableau de Bord Enseignant Actif' : 'لوحة القيادة مفتوحة (جلسة أستاذ نشطة)'}</span>
-                    <span className="text-[10px] bg-emerald-100 text-emerald-800 border border-emerald-200 px-2 py-0.5 rounded-full font-mono font-bold">
-                      {professor.fullName}
+                  <div className="text-xs sm:text-sm font-black text-white flex flex-wrap items-center gap-2">
+                    <span>
+                      {lang === 'fr'
+                        ? 'Situation Comptable & Suivi des Acquisitions'
+                        : 'الوضعية المحاسباتية ومتابعة المقتنيات'}
+                    </span>
+                    <span className="inline-flex items-center gap-1 text-[10px] bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 px-2 py-0.5 rounded-full font-bold">
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                      {lang === 'fr' ? 'Synchronisé avec l\'Admin' : 'متزامن لحظياً مع الإدارة'}
                     </span>
                   </div>
-                  <div className="text-[11px] text-stone-500">
+                  <div className="text-[11px] text-stone-400 mt-0.5">
                     {lang === 'fr'
-                      ? 'Gérez vos polycopiés, droits d\'auteur et déconnectez-vous en un clic.'
-                      : 'تسيير المطبوعات، المستحقات البنكية، وتسجيل الخروج بنقرة واحدة.'}
+                      ? 'Comptabilité globale et par livre · Toute modification de l\'administration est répercutée en direct.'
+                      : 'تفصيل محاسباتي عام ولكل كتاب على حدة · أي تعديل تجريه الإدارة على لوائح الطلبة ينعكس هنا فوراً.'}
                   </div>
                 </div>
               </div>
 
-              <button
-                type="button"
-                onClick={() => {
-                  onLogout();
-                  onClose();
-                }}
-                className="px-3.5 py-2 text-xs font-bold text-rose-700 hover:text-white bg-rose-50 hover:bg-rose-600 border border-rose-200 hover:border-rose-600 rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer shadow-2xs"
-                title="Déconnexion du tableau de bord / تسجيل الخروج"
-              >
-                <LogOut className="w-4 h-4" />
-                <span>{lang === 'fr' ? 'Déconnexion' : 'تسجيل الخروج (Déconnexion)'}</span>
-              </button>
-            </div>
-
-            {/* Private Commercial & Financial Metrics Grid (Synchronisé en direct avec Firestore) */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div className="p-4 bg-stone-50 border border-stone-200 rounded-2xl">
-                <div className="flex items-center justify-between text-xs text-stone-500 mb-1">
-                  <span>{lang === 'fr' ? 'Exemplaires Acquis' : 'النسخ المقتناة'}</span>
-                  <BookOpen className="w-4 h-4 text-amber-600" />
-                </div>
-                <div className="text-2xl font-black text-stone-900 font-mono tabular-nums">
-                  {effectiveSalesCount}
-                </div>
-                <div className="text-[11px] text-stone-500 mt-0.5">
-                  {profBooks.length} {lang === 'fr' ? 'ouvrages in-app' : 'مقررات مسجلة'}
-                </div>
-              </div>
-
-              <div className="p-4 bg-stone-50 border border-stone-200 rounded-2xl">
-                <div className="flex items-center justify-between text-xs text-stone-500 mb-1">
-                  <span>{lang === 'fr' ? 'Droits d\'Auteur Académiques (80%)' : 'مستحقات حقوق التأليف والنشر (80%)'}</span>
-                  <DollarSign className="w-4 h-4 text-emerald-600" />
-                </div>
-                <div className="text-2xl font-black text-emerald-700 font-mono tabular-nums">
-                  {effectiveRoyaltiesMAD.toFixed(2)} <span className="text-xs font-bold">DH</span>
-                </div>
-                <div className="text-[11px] text-emerald-700 mt-0.5 font-semibold">
-                  {lang === 'fr' ? 'Cumul des redevances académiques' : 'إجمالي مستحقات حقوق التأليف'}
-                </div>
-              </div>
-
-              <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-2xl flex flex-col justify-between">
-                <div>
-                  <div className="flex items-center justify-between text-xs text-emerald-800 mb-1">
-                    <span>{lang === 'fr' ? 'Solde Prêt à Verser' : 'الرصيد الجاهز للصرف'}</span>
-                    <Landmark className="w-4 h-4 text-emerald-700" />
-                  </div>
-                  <div className="text-2xl font-black text-emerald-900 font-mono tabular-nums">
-                    {effectivePendingPayoutMAD.toFixed(2)} <span className="text-xs font-bold">DH</span>
-                  </div>
-                </div>
-
-                {effectivePendingPayoutMAD > 0 ? (
+              {/* Dedicated Toggle Button for Student Buyers List */}
+              <div className="flex items-center gap-2 shrink-0">
+                {isStudentListOpen ? (
                   <button
-                    onClick={handleRequestPayoutClick}
-                    className="mt-3 w-full py-1.5 px-3 bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs rounded-xl transition-all shadow-2xs flex items-center justify-center gap-1.5 cursor-pointer"
+                    type="button"
+                    onClick={() => setIsStudentListOpen(false)}
+                    className="w-full sm:w-auto px-4 py-2.5 text-xs font-black text-stone-950 bg-amber-400 hover:bg-amber-300 rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer shadow-sm"
                   >
-                    <span>{lang === 'fr' ? 'Demander le Virement' : 'طلب تحويل المستحقات'}</span>
+                    {lang === 'fr' ? <ArrowLeft className="w-4 h-4" /> : <ArrowRight className="w-4 h-4" />}
+                    <span>
+                      {lang === 'fr'
+                        ? 'Fermer la liste & Revenir au Profil'
+                        : 'إغلاق اللائحة والعودة لبروفايل الأستاذ'}
+                    </span>
                   </button>
                 ) : (
-                  <div className="text-[11px] text-emerald-700 mt-2 font-medium">
-                    {effectivePaidMAD > 0 
-                      ? (lang === 'fr' ? `Virements reçus : ${effectivePaidMAD.toFixed(2)} DH` : `المبالغ المحولة: ${effectivePaidMAD.toFixed(2)} درهم`)
-                      : (lang === 'fr' ? 'Tous vos virements ont été honorés' : 'تم تسوية كامل المستحقات السابقة')}
-                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedBookFilter('ALL');
+                      setIsStudentListOpen(true);
+                    }}
+                    className="w-full sm:w-auto px-4 py-2.5 text-xs font-black text-stone-950 bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer shadow-sm"
+                  >
+                    <Users className="w-4 h-4 text-stone-950" />
+                    <span>
+                      {lang === 'fr'
+                        ? `Liste des Étudiants Acquéreurs (${effectiveSalesCount})`
+                        : `لائحة الطلبة المقتنين (${effectiveSalesCount})`}
+                    </span>
+                  </button>
                 )}
               </div>
             </div>
 
-            {/* Liste des étudiants ayant acquis les polycopiés de l'enseignant (Licences DRM Actives Uniquement) */}
-            <div className="p-4 bg-stone-50 border border-stone-200 rounded-2xl">
-              <div className="flex items-center justify-between mb-2">
-                <div className="flex items-center gap-2">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                  <h4 className="font-bold text-xs text-stone-900">
-                    {lang === 'fr' ? 'Étudiants Ayant Acquis vos Polycopiés (Licences Actives)' : 'الطلبة الحاصلون على تراخيص نشطة لمطبوعاتك'}
-                  </h4>
-                </div>
-                <span className="text-[10px] bg-emerald-100 text-emerald-800 font-bold px-2 py-0.5 rounded-full">
-                  {liveAcquisitions.length} {lang === 'fr' ? 'acquisitions actives' : 'تراخيص نشطة'}
-                </span>
-              </div>
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs border-collapse">
-                  <thead>
-                    <tr className="border-b border-stone-200 text-stone-600">
-                      <th className="py-2 px-3">ÉTUDIANT</th>
-                      <th className="py-2 px-3">LIVRE</th>
-                      <th className="py-2 px-3">MONTANT LIVRE</th>
-                      <th className="py-2 px-3">DROIT AUTEUR (80%)</th>
-                      <th className="py-2 px-3">STATUT</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {liveAcquisitions.length === 0 ? (
-                      <tr>
-                        <td colSpan={5} className="py-6 text-center text-stone-400 font-medium">
-                          {lang === 'fr' 
-                            ? 'Aucune acquisition d\'étudiant confirmée par clé active pour le moment' 
-                            : 'لا توجد عمليات اقتناء مؤكدة بمفاتيح نشطة حتى الآن'}
-                        </td>
-                      </tr>
-                    ) : (
-                      liveAcquisitions.map((ord) => (
-                        <tr key={ord.id} className="border-b border-stone-200/60 hover:bg-white/80">
-                          <td className="py-2 px-3 font-semibold text-stone-900">
-                            <div>{ord.studentName || 'Étudiant'}</div>
-                            <div className="text-[10px] text-stone-500">{ord.studentEmail || ord.studentPhone || '-'}</div>
-                          </td>
-                          <td className="py-2 px-3 text-stone-800 font-medium">{ord.bookTitle || '-'}</td>
-                          <td className="py-2 px-3 font-mono font-bold text-stone-800">{ord.bookPrice} DH</td>
-                          <td className="py-2 px-3 font-mono font-bold text-emerald-700">
-                            {ord.authorPart.toFixed(2)} DH
-                          </td>
-                          <td className="py-2 px-3">
-                            <span className="bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full text-[10px] font-bold">
-                              ✔ Validé (DRM Actif)
-                            </span>
-                          </td>
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-
-            {/* Bank RIB Coordination Section */}
-            <div className="p-4 bg-stone-50 border border-stone-200 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div className="flex items-center gap-3">
-                <div className="p-2.5 bg-stone-200/80 text-stone-700 rounded-xl">
-                  <CreditCard className="w-5 h-5" />
-                </div>
-                <div>
-                  <div className="text-xs font-bold text-stone-900 flex items-center gap-2">
-                    <span>{lang === 'fr' ? 'Compte Bancaire de Réception (RIB)' : 'الحساب البنكي للتحويل (RIB)'}</span>
-                    <span className="text-[10px] text-stone-500 font-mono">({editedBankName})</span>
-                  </div>
-                  {isEditingRib ? (
-                    <div className="flex items-center gap-2 mt-1">
-                      <input
-                        type="text"
-                        value={editedRib}
-                        onChange={(e) => setEditedRib(e.target.value)}
-                        placeholder="24 chiffres RIB"
-                        className="p-1 px-2 text-xs font-mono border border-stone-300 rounded-lg w-64 bg-white"
-                      />
-                      <input
-                        type="text"
-                        value={editedBankName}
-                        onChange={(e) => setEditedBankName(e.target.value)}
-                        placeholder="Nom de Banque"
-                        className="p-1 px-2 text-xs border border-stone-300 rounded-lg w-36 bg-white"
-                      />
-                      <button
-                        onClick={handleSaveRib}
-                        className="p-1 px-2.5 bg-emerald-600 text-white text-xs font-bold rounded-lg hover:bg-emerald-700 flex items-center gap-1 cursor-pointer"
-                      >
-                        <Save className="w-3 h-3" />
-                        <span>Enregistrer</span>
-                      </button>
-                    </div>
-                  ) : (
-                    <div className="text-xs font-mono text-stone-600 tracking-wider mt-0.5">
-                      {professor.bankRib}
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              {!isEditingRib && (
-                <button
-                  onClick={() => setIsEditingRib(true)}
-                  className="px-3 py-1.5 text-xs font-semibold text-stone-700 hover:text-stone-900 bg-white border border-stone-300 rounded-xl hover:bg-stone-100 flex items-center gap-1 cursor-pointer"
-                >
-                  <Edit2 className="w-3 h-3" />
-                  <span>{lang === 'fr' ? 'Modifier RIB' : 'تعديل الحساب'}</span>
-                </button>
-              )}
-            </div>
-
-            {/* Security PIN Settings for Professor (Requirement 10) */}
-            <div className="p-4 bg-stone-50 border border-stone-200 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div className="flex items-center gap-3">
-                <div className="p-2.5 bg-sky-100 text-sky-800 rounded-xl">
-                  <KeyRound className="w-5 h-5 text-sky-700" />
-                </div>
-                <div>
-                  <div className="text-xs font-bold text-stone-900 flex items-center gap-2">
-                    <span>{lang === 'fr' ? 'Sécurité du Compte · Code Secret (PIN)' : 'أمان الحساب · القن السري للأستاذ'}</span>
-                    <span className="text-[10px] bg-stone-200 text-stone-700 font-mono px-2 py-0.5 rounded">
-                      ••••••
-                    </span>
-                  </div>
-                  <div className="text-[11px] text-stone-500">
-                    {lang === 'fr'
-                      ? 'Modifiez votre code d\'accès secret utilisé lors de la connexion.'
-                      : 'تغيير القن السري الخاص بحساب الأستاذ والمستخدم للدخول وحماية المستحقات.'}
-                  </div>
-                </div>
-              </div>
-
-              {!isChangingPin ? (
-                <button
-                  type="button"
-                  onClick={() => setIsChangingPin(true)}
-                  className="px-3 py-1.5 text-xs font-semibold text-sky-800 hover:text-sky-950 bg-sky-50 border border-sky-300 rounded-xl hover:bg-sky-100 flex items-center gap-1 cursor-pointer"
-                >
-                  <KeyRound className="w-3.5 h-3.5" />
-                  <span>{lang === 'fr' ? 'Changer mon PIN' : 'تغيير القن السري'}</span>
-                </button>
-              ) : (
-                <form onSubmit={handleChangePinSubmit} className="flex flex-wrap items-center gap-2">
-                  <input
-                    type="password"
-                    required
-                    value={currentPinInput}
-                    onChange={(e) => setCurrentPinInput(e.target.value)}
-                    placeholder={lang === 'fr' ? 'Ancien PIN' : 'القن القديم'}
-                    className="px-2.5 py-1.5 text-xs font-mono border border-stone-300 rounded-lg w-24 bg-white"
-                  />
-                  <input
-                    type="password"
-                    required
-                    value={newPinInput}
-                    onChange={(e) => setNewPinInput(e.target.value)}
-                    placeholder={lang === 'fr' ? 'Nouveau PIN' : 'القن الجديد'}
-                    className="px-2.5 py-1.5 text-xs font-mono border border-stone-300 rounded-lg w-24 bg-white"
-                  />
-                  <input
-                    type="password"
-                    required
-                    value={confirmNewPinInput}
-                    onChange={(e) => setConfirmNewPinInput(e.target.value)}
-                    placeholder={lang === 'fr' ? 'Confirmer' : 'تأكيد'}
-                    className="px-2.5 py-1.5 text-xs font-mono border border-stone-300 rounded-lg w-24 bg-white"
-                  />
-                  <button
-                    type="submit"
-                    className="px-3 py-1.5 bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold rounded-lg cursor-pointer flex items-center gap-1"
-                  >
-                    <Save className="w-3 h-3" />
-                    <span>{lang === 'fr' ? 'Valider' : 'حفظ'}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsChangingPin(false);
-                      setPinChangeError(null);
-                    }}
-                    className="px-2.5 py-1.5 text-xs text-stone-500 hover:bg-stone-200 rounded-lg"
-                  >
-                    {lang === 'fr' ? 'Annuler' : 'إلغاء'}
-                  </button>
-                </form>
-              )}
-            </div>
-
-            {pinChangeError && (
-              <div className="p-3 bg-rose-50 border border-rose-300 rounded-xl text-xs text-rose-800 flex items-center gap-2">
-                <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
-                <span>{pinChangeError}</span>
-              </div>
-            )}
-
-            {pinChangeSuccessToast && (
-              <div className="p-3 bg-emerald-50 border border-emerald-300 rounded-xl text-xs text-emerald-800 flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                <span>{lang === 'fr' ? 'Code secret (PIN) mis à jour avec succès !' : 'تم تحديث القن السري للأستاذ بنجاح!'}</span>
-              </div>
-            )}
-
-            {/* List of Published Books */}
-            <div>
-              <div className="flex items-center justify-between mb-3">
-                <h3 className="text-sm font-bold text-stone-900 flex items-center gap-2">
-                  <BookOpen className="w-4 h-4 text-amber-600" />
-                  <span>{lang === 'fr' ? 'Vos Polycopiés Protégés & Disponibles in-app' : 'مطبوعاتك ومقرراتك المحمية بالتطبيق'}</span>
-                </h3>
-
-                <button
-                  onClick={() => setActiveTab('upload_book')}
-                  className="text-xs font-bold text-emerald-700 hover:text-emerald-800 flex items-center gap-1 cursor-pointer"
-                >
-                  <PlusCircle className="w-3.5 h-3.5" />
-                  <span>{lang === 'fr' ? 'Ajouter un nouveau titre' : 'إضافة عنوان جديد'}</span>
-                </button>
-              </div>
-
-              {/* Professor PDF Upload Toast Banner */}
-              {profPdfToast && (
-                <div className="mb-4 p-3.5 bg-emerald-50 border border-emerald-300 rounded-2xl text-emerald-900 text-xs font-semibold flex items-center justify-between shadow-xs animate-in fade-in">
-                  <div className="flex items-center gap-2">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                    <span>{profPdfToast}</span>
-                  </div>
-                  <button
-                    onClick={() => setProfPdfToast(null)}
-                    className="text-stone-400 hover:text-stone-700 text-xs p-1 cursor-pointer font-bold"
-                  >
-                    ✕
-                  </button>
-                </div>
-              )}
-
-              {recentlyUploadedBook && (
-                <div className="p-4 mb-4 bg-emerald-50 border border-emerald-300 rounded-2xl flex flex-col sm:flex-row items-center justify-between gap-3 shadow-xs animate-in fade-in">
-                  <div className="flex items-center gap-3">
-                    <img
-                      src={recentlyUploadedBook.coverImage}
-                      alt={recentlyUploadedBook.title}
-                      className="w-12 h-16 object-cover rounded-lg shadow-sm border border-emerald-200 shrink-0"
-                      referrerPolicy="no-referrer"
-                    />
+            {/* =====================================================================
+                DEDICATED VIEW: CLEAN, FILTERABLE STUDENT BUYERS LIST (WITH CLOSE BTN)
+               ===================================================================== */}
+            {isStudentListOpen ? (
+              <div className="bg-white border-2 border-stone-200 rounded-3xl overflow-hidden shadow-lg animate-in fade-in duration-150">
+                {/* List Header & Book Filter Pills */}
+                <div className="p-4 sm:p-5 bg-stone-50 border-b border-stone-200 space-y-4">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div>
-                      <div className="text-xs font-bold text-emerald-950 flex items-center gap-1.5">
-                        <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                        <span>{lang === 'fr' ? 'Polycopié publié avec succès dans la bibliothèque !' : 'تم إيداع ونشر المرجع بنجاح في المكتبة!'}</span>
-                      </div>
-                      <p className="text-[11px] text-emerald-800 mt-0.5">
+                      <h4 className="text-sm sm:text-base font-black text-stone-900 flex items-center gap-2">
+                        <Users className="w-5 h-5 text-emerald-600" />
+                        <span>
+                          {lang === 'fr'
+                            ? 'Liste Officielle des Étudiants Ayant Acquis vos Ouvrages'
+                            : 'لائحة الطلبة الذين اقتنوا المطبوعات (تراخيص مفعّلة)'}
+                        </span>
+                      </h4>
+                      <p className="text-xs text-stone-500 mt-0.5">
                         {lang === 'fr'
-                          ? 'Diffusez le lien officiel à vos étudiants : il leur permet de s\'inscrire pour bénéficier du tarif préférentiel étudiant, puis d\'accéder directement à l\'acquisition de leur support.'
-                          : 'شارك الرابط الرسمي مع طلبتك: يتيح للطلبة التسجيل بالمنصة للاستفادة من الأثمنة التفضيلية المدعومة المخصصة للطلبة ومن ثمة الدخول التلقائي لعملية الاقتناء.'}
+                          ? 'Synchronisation directe avec les validations, modifications et suppressions de l\'administration.'
+                          : 'مرتبطة ومحدثة آلياً مع كافة عمليات التفعيل أو التعديل أو الحذف التي تجريها الإدارة.'}
                       </p>
                     </div>
-                  </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    {onOpenReader && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onClose();
-                          onOpenReader(recentlyUploadedBook);
-                        }}
-                        className="px-3.5 py-2 bg-stone-900 hover:bg-stone-800 text-white font-black text-xs rounded-xl shadow-md transition-all flex items-center gap-1.5 cursor-pointer"
-                        title={lang === 'fr' ? 'Ouvrir et lire dans le lecteur sécurisé' : 'المطالعة الفورية في القارئ المشفر'}
-                      >
-                        <BookOpen className="w-4 h-4 text-amber-400" />
-                        <span>{lang === 'fr' ? 'Lire maintenant' : 'مطالعة المقرر الآن'}</span>
-                      </button>
-                    )}
+
                     <button
                       type="button"
-                      onClick={() => setSharingModalBook(recentlyUploadedBook)}
-                      className="px-4 py-2 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-stone-950 font-black text-xs rounded-xl shadow-md transition-all flex items-center gap-2 cursor-pointer"
+                      onClick={() => setIsStudentListOpen(false)}
+                      className="px-3.5 py-2 bg-stone-900 hover:bg-stone-800 text-white text-xs font-bold rounded-xl transition-colors cursor-pointer flex items-center justify-center gap-1.5 shrink-0"
                     >
-                      <Share2 className="w-4 h-4 text-stone-950" />
-                      <span>{lang === 'fr' ? 'Partager le Cours' : 'تقاسم الرابط'}</span>
+                      <X className="w-4 h-4 text-amber-400" />
+                      <span>{lang === 'fr' ? 'Fermer la liste' : 'إغلاق اللائحة'}</span>
                     </button>
                   </div>
-                </div>
-              )}
 
-              {profBooks.length === 0 ? (
-                <div className="p-8 text-center bg-stone-50 border border-stone-200 rounded-2xl">
-                  <BookOpen className="w-8 h-8 text-stone-300 mx-auto mb-2" />
-                  <p className="text-xs text-stone-500">
-                    {lang === 'fr'
-                      ? 'Aucun livre publié pour le moment. Cliquez sur "Déposer un Livre" pour commencer.'
-                      : 'لا توجد مقررات منشورة حالياً. اضغط على زر "رفع وإيداع مقرر جديد" للمتابعة.'}
-                  </p>
+                  {/* Filter by Book Pills + Search Input */}
+                  <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setSelectedBookFilter('ALL')}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer border ${
+                          selectedBookFilter === 'ALL'
+                            ? 'bg-stone-900 text-white border-stone-900 shadow-xs'
+                            : 'bg-white text-stone-700 border-stone-300 hover:bg-stone-100'
+                        }`}
+                      >
+                        {lang === 'fr'
+                          ? `Tous les livres (${effectiveSalesCount})`
+                          : `جميع الكتب (${effectiveSalesCount})`}
+                      </button>
+
+                      {perBookAccounting.map((bk) => (
+                        <button
+                          key={bk.bookKey}
+                          type="button"
+                          onClick={() => setSelectedBookFilter(bk.bookKey)}
+                          className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer border ${
+                            selectedBookFilter === bk.bookKey
+                              ? 'bg-amber-500 text-stone-950 border-amber-400 shadow-xs'
+                              : 'bg-white text-stone-700 border-stone-300 hover:bg-stone-100'
+                          }`}
+                        >
+                          {bk.title} ({bk.salesCount})
+                        </button>
+                      ))}
+                    </div>
+
+                    <div className="relative w-full md:w-64 shrink-0">
+                      <Search className="w-4 h-4 text-stone-400 absolute right-3 rtl:right-3 ltr:left-3 ltr:right-auto top-2.5 pointer-events-none" />
+                      <input
+                        type="text"
+                        value={studentSearchQuery}
+                        onChange={(e) => setStudentSearchQuery(e.target.value)}
+                        placeholder={
+                          lang === 'fr'
+                            ? 'Rechercher nom, e-mail, tél...'
+                            : 'بحث بالاسم، البريد أو الهاتف...'
+                        }
+                        className="w-full pr-9 pl-3 ltr:pl-9 ltr:pr-3 py-2 bg-white border border-stone-300 rounded-xl text-xs focus:ring-2 focus:ring-amber-500 focus:outline-none"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Totals Strip for Currently Viewed List */}
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-1">
+                    <div className="p-2.5 bg-white border border-stone-200 rounded-xl">
+                      <div className="text-[11px] text-stone-500">
+                        {lang === 'fr' ? 'Étudiants affichés' : 'عدد الطلبة باللائحة'}
+                      </div>
+                      <div className="text-sm font-black text-stone-900 font-mono">
+                        {filteredListTotals.count}
+                      </div>
+                    </div>
+                    <div className="p-2.5 bg-white border border-stone-200 rounded-xl">
+                      <div className="text-[11px] text-stone-500">
+                        {lang === 'fr' ? 'Total Brut (100%)' : 'المجموع الخام (100%)'}
+                      </div>
+                      <div className="text-sm font-black text-stone-900 font-mono">
+                        {filteredListTotals.gross.toFixed(2)} {lang === 'fr' ? 'DH' : 'درهم'}
+                      </div>
+                    </div>
+                    <div className="p-2.5 bg-emerald-50/80 border border-emerald-200 rounded-xl">
+                      <div className="text-[11px] text-emerald-800 font-semibold">
+                        {lang === 'fr' ? 'Part Enseignant (80%)' : 'صافي نصيب الأستاذ (80%)'}
+                      </div>
+                      <div className="text-sm font-black text-emerald-700 font-mono">
+                        {filteredListTotals.author.toFixed(2)} {lang === 'fr' ? 'DH' : 'درهم'}
+                      </div>
+                    </div>
+                    <div className="p-2.5 bg-amber-50/90 border border-amber-300 rounded-xl">
+                      <div className="text-[11px] text-amber-900 font-semibold">
+                        {lang === 'fr' ? 'À verser Plateforme (20%)' : 'مبلغ التحويل للمنصة (20%)'}
+                      </div>
+                      <div className="text-sm font-black text-amber-800 font-mono">
+                        {filteredListTotals.platform.toFixed(2)} {lang === 'fr' ? 'DH' : 'درهم'}
+                      </div>
+                    </div>
+                  </div>
                 </div>
-              ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  {profBooks.map((b) => (
-                    <div
-                      key={b.id}
-                      className="p-3 bg-stone-50 border border-stone-200 rounded-xl flex items-center justify-between gap-3 hover:border-amber-300 transition-colors"
+
+                {/* Clean, Organized Student Table */}
+                <div className="overflow-x-auto max-h-[52vh] overflow-y-auto">
+                  <table
+                    className={`w-full text-xs border-collapse ${
+                      lang === 'fr' ? 'text-left' : 'text-right'
+                    }`}
+                  >
+                    <thead className="sticky top-0 z-10 bg-stone-900 text-stone-200">
+                      <tr>
+                        <th className="py-3 px-3 font-bold w-10">#</th>
+                        <th className="py-3 px-3 font-bold">
+                          {lang === 'fr' ? 'Étudiant Acquéreur' : 'الطالب المقتني'}
+                        </th>
+                        <th className="py-3 px-3 font-bold">
+                          {lang === 'fr' ? 'Contact' : 'البريد والهاتف'}
+                        </th>
+                        <th className="py-3 px-3 font-bold">
+                          {lang === 'fr' ? 'Ouvrage' : 'الكتاب'}
+                        </th>
+                        <th className="py-3 px-3 font-bold">
+                          {lang === 'fr' ? 'Date' : 'التاريخ'}
+                        </th>
+                        <th className="py-3 px-3 font-bold">
+                          {lang === 'fr' ? 'Prix (100%)' : 'المبلغ (100%)'}
+                        </th>
+                        <th className="py-3 px-3 font-bold">
+                          {lang === 'fr' ? 'Auteur (80%)' : 'نصيب الأستاذ (80%)'}
+                        </th>
+                        <th className="py-3 px-3 font-bold">
+                          {lang === 'fr' ? 'Plateforme (20%)' : 'نصيب المنصة (20%)'}
+                        </th>
+                        <th className="py-3 px-3 font-bold">
+                          {lang === 'fr' ? 'Statut' : 'الحالة'}
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-stone-200/80">
+                      {filteredStudentBuyers.length === 0 ? (
+                        <tr>
+                          <td colSpan={9} className="py-10 text-center text-stone-400 font-semibold">
+                            {lang === 'fr'
+                              ? 'Aucun étudiant ne correspond à ce filtre.'
+                              : 'لا يوجد طلبة مطابقون لهذا الاختيار حالياً.'}
+                          </td>
+                        </tr>
+                      ) : (
+                        filteredStudentBuyers.map((ord, index) => (
+                          <tr
+                            key={ord.id}
+                            className="odd:bg-white even:bg-stone-50/70 hover:bg-amber-50/40 transition-colors"
+                          >
+                            <td className="py-2.5 px-3 font-mono font-bold text-stone-400">
+                              {index + 1}
+                            </td>
+                            <td className="py-2.5 px-3">
+                              <div className="font-bold text-stone-900">{ord.studentName}</div>
+                              {ord.studentId && (
+                                <div className="text-[10px] font-mono text-stone-500">
+                                  CNE: {ord.studentId}
+                                </div>
+                              )}
+                            </td>
+                            <td className="py-2.5 px-3">
+                              <div className="text-[11px] font-mono text-stone-700" dir="ltr">
+                                {ord.studentEmail}
+                              </div>
+                              {ord.studentPhone && (
+                                <div className="flex items-center gap-1.5 text-[11px] font-mono text-emerald-700 mt-0.5" dir="ltr">
+                                  <span>{ord.studentPhone}</span>
+                                  <a
+                                    href={`https://wa.me/${ord.studentPhone.replace(/[^0-9]/g, '')}`}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="text-emerald-600 hover:text-emerald-800"
+                                    title="WhatsApp"
+                                  >
+                                    <Phone className="w-3 h-3" />
+                                  </a>
+                                </div>
+                              )}
+                            </td>
+                            <td className="py-2.5 px-3">
+                              <span className="inline-block px-2 py-0.5 rounded-lg bg-stone-100 border border-stone-200 font-bold text-stone-800 text-[11px]">
+                                {ord.bookTitle}
+                              </span>
+                            </td>
+                            <td className="py-2.5 px-3 font-mono text-[11px] text-stone-600">
+                              {formatAcquisitionDate(ord.createdAt)}
+                            </td>
+                            <td className="py-2.5 px-3 font-mono font-bold text-stone-900 whitespace-nowrap">
+                              {ord.bookPrice.toFixed(2)} {lang === 'fr' ? 'DH' : 'د.م'}
+                            </td>
+                            <td className="py-2.5 px-3 font-mono font-bold text-emerald-700 whitespace-nowrap">
+                              {ord.authorPart.toFixed(2)} {lang === 'fr' ? 'DH' : 'د.م'}
+                            </td>
+                            <td className="py-2.5 px-3 font-mono font-bold text-amber-800 whitespace-nowrap">
+                              {ord.platformPart.toFixed(2)} {lang === 'fr' ? 'DH' : 'د.م'}
+                            </td>
+                            <td className="py-2.5 px-3 whitespace-nowrap">
+                              <span className="inline-flex items-center gap-1 bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full text-[10px] font-bold border border-emerald-200">
+                                <CheckCircle2 className="w-3 h-3" />
+                                {lang === 'fr' ? 'Actif' : 'مفعّل'}
+                              </span>
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* Bottom Close & Return Bar */}
+                <div className="p-3.5 bg-stone-50 border-t border-stone-200 flex items-center justify-between">
+                  <span className="text-[11px] text-stone-500">
+                    {lang === 'fr'
+                      ? `Total affiché : ${filteredListTotals.count} étudiant(s)`
+                      : `إجمالي المعروضين في هذه اللائحة: ${filteredListTotals.count} طالب(ة)`}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setIsStudentListOpen(false)}
+                    className="px-4 py-2 bg-stone-900 hover:bg-stone-800 text-white text-xs font-bold rounded-xl transition-colors cursor-pointer flex items-center gap-1.5"
+                  >
+                    {lang === 'fr' ? <ArrowLeft className="w-3.5 h-3.5" /> : <ArrowRight className="w-3.5 h-3.5" />}
+                    <span>
+                      {lang === 'fr'
+                        ? 'Fermer la liste & Revenir à la Comptabilité'
+                        : 'إغلاق اللائحة والعودة للوضعية المحاسباتية'}
+                    </span>
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <>
+                {/* =====================================================================
+                    1. الوضعية المحاسباتية العامة (GLOBAL FINANCIAL SITUATION)
+                   ===================================================================== */}
+                <div className="p-4 sm:p-5 bg-stone-50 border border-stone-200 rounded-3xl space-y-4">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-stone-200">
+                    <div>
+                      <h3 className="text-sm font-black text-stone-900 flex items-center gap-2">
+                        <Landmark className="w-4 h-4 text-emerald-700" />
+                        <span>
+                          {lang === 'fr'
+                            ? '1. Situation Comptable Générale (Tous vos Ouvrages)'
+                            : '1. الوضعية المحاسباتية العامة (مجموع مؤلفاتك)'}
+                        </span>
+                      </h3>
+                    </div>
+                    {pendingAcquisitionsCount > 0 && (
+                      <span className="text-[11px] bg-amber-100 text-amber-900 border border-amber-300 px-2.5 py-0.5 rounded-full font-bold">
+                        {lang === 'fr'
+                          ? `${pendingAcquisitionsCount} commande(s) en cours de validation`
+                          : `${pendingAcquisitionsCount} طلب(ات) قيد مراجعة الوصل بالإدارة`}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                    {/* Card 1: Total Active Copies */}
+                    <div className="p-4 bg-white border border-stone-200 rounded-2xl shadow-2xs">
+                      <div className="flex items-center justify-between text-xs text-stone-500 mb-1">
+                        <span>{lang === 'fr' ? 'Exemplaires Validés' : 'إجمالي النسخ المقتناة'}</span>
+                        <BookOpen className="w-4 h-4 text-stone-600" />
+                      </div>
+                      <div className="text-2xl font-black text-stone-900 font-mono tabular-nums">
+                        {effectiveSalesCount}
+                      </div>
+                      <div className="text-[11px] text-stone-500 mt-1">
+                        {perBookAccounting.length}{' '}
+                        {lang === 'fr' ? 'ouvrage(s) comptabilisé(s)' : 'كتب في السجل المحاسباتي'}
+                      </div>
+                    </div>
+
+                    {/* Card 2: Total Gross Revenue (100%) */}
+                    <div className="p-4 bg-white border border-stone-200 rounded-2xl shadow-2xs">
+                      <div className="flex items-center justify-between text-xs text-stone-500 mb-1">
+                        <span>{lang === 'fr' ? 'Recettes Brutes (100%)' : 'المداخيل الإجمالية الخام (100%)'}</span>
+                        <DollarSign className="w-4 h-4 text-stone-700" />
+                      </div>
+                      <div className="text-2xl font-black text-stone-900 font-mono tabular-nums">
+                        {effectiveGrossMAD.toFixed(2)}{' '}
+                        <span className="text-xs font-bold text-stone-500">
+                          {lang === 'fr' ? 'DH' : 'درهم'}
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-stone-500 mt-1">
+                        {lang === 'fr' ? 'Montant total payé par les étudiants' : 'مجموع مبالغ البيع الكاملة'}
+                      </div>
+                    </div>
+
+                    {/* Card 3: Professor Net Share (80%) */}
+                    <div className="p-4 bg-emerald-50/90 border border-emerald-200 rounded-2xl shadow-2xs">
+                      <div className="flex items-center justify-between text-xs text-emerald-900 font-semibold mb-1">
+                        <span>{lang === 'fr' ? 'Part Nette Enseignant (80%)' : 'صافي نصيب الأستاذ (80%)'}</span>
+                        <Award className="w-4 h-4 text-emerald-700" />
+                      </div>
+                      <div className="text-2xl font-black text-emerald-700 font-mono tabular-nums">
+                        {effectiveRoyaltiesMAD.toFixed(2)}{' '}
+                        <span className="text-xs font-bold">{lang === 'fr' ? 'DH' : 'درهم'}</span>
+                      </div>
+                      <div className="text-[11px] text-emerald-800 mt-1 font-medium">
+                        {lang === 'fr' ? 'Vos droits d\'auteur nets' : 'حقوق التأليف الصافية للأستاذ'}
+                      </div>
+                    </div>
+
+                    {/* Card 4: Amount to Transfer to Platform (20%) */}
+                    <div className="p-4 bg-amber-50 border-2 border-amber-300 rounded-2xl shadow-2xs">
+                      <div className="flex items-center justify-between text-xs text-amber-950 font-bold mb-1">
+                        <span>
+                          {lang === 'fr'
+                            ? 'Montant à Verser Plateforme (20%)'
+                            : 'مبلغ التحويل إلى المنصة (20%)'}
+                        </span>
+                        <Landmark className="w-4 h-4 text-amber-700" />
+                      </div>
+                      <div className="text-2xl font-black text-amber-900 font-mono tabular-nums">
+                        {effectivePlatformShareMAD.toFixed(2)}{' '}
+                        <span className="text-xs font-bold">{lang === 'fr' ? 'DH' : 'درهم'}</span>
+                      </div>
+                      <div className="text-[11px] text-amber-900/90 mt-1 font-semibold">
+                        {lang === 'fr'
+                          ? 'Part plateforme si encaissement direct par l\'auteur'
+                          : 'نصيب المنصة عند استلام الأستاذ لكافة الأموال'}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Platform Transfer Settlement Helper Box */}
+                  <div className="p-3.5 bg-white border border-amber-300/80 rounded-2xl flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs">
+                    <div className="space-y-1">
+                      <div className="font-black text-stone-900 flex items-center gap-1.5">
+                        <CreditCard className="w-4 h-4 text-amber-600 shrink-0" />
+                        <span>
+                          {lang === 'fr'
+                            ? 'Modalité d\'encaissement direct & transfert de la part plateforme (20%) :'
+                            : 'مرونة التحصيل المباشر وتحويل نصيب المنصة (20%):'}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-stone-600 leading-relaxed">
+                        {lang === 'fr'
+                          ? `Tout enseignant peut percevoir directement la totalité des paiements (${effectiveGrossMAD.toFixed(2)} DH) et reverser uniquement la commission plateforme de 20% (${effectivePlatformShareMAD.toFixed(2)} DH) sur le compte Cash Plus officiel ci-contre.`
+                          : `يمكن للأستاذ استقبال كافة أموال المبيعات مباشرة (${effectiveGrossMAD.toFixed(2)} درهم) وتحويل نصيب المنصة فقط المحدد في 20% (${effectivePlatformShareMAD.toFixed(2)} درهم) إلى حساب المنصة المعتمد:`}
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-2 bg-stone-950 text-white px-3 py-2 rounded-xl border border-stone-800 shrink-0 self-start md:self-center">
+                      <span dir="ltr" className="font-mono font-bold text-amber-400 text-xs select-all">
+                        {PLATFORM_CASH_PLUS_ACCOUNT}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={handleCopyPlatformAccount}
+                        className="px-2.5 py-1 bg-amber-500 hover:bg-amber-400 text-stone-950 font-black text-[11px] rounded-lg cursor-pointer flex items-center gap-1"
+                      >
+                        {copiedPlatformAccount ? (
+                          <>
+                            <Check className="w-3 h-3" />
+                            <span>{lang === 'fr' ? 'Copié' : 'تم النسخ'}</span>
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="w-3 h-3" />
+                            <span>{lang === 'fr' ? 'Copier' : 'نسخ'}</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                {/* =====================================================================
+                    2. تفصيل الوضعية المحاسباتية لكل كتاب على حدة (PER-BOOK ACCOUNTING)
+                   ===================================================================== */}
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-sm font-black text-stone-900 flex items-center gap-2">
+                      <BookOpen className="w-4 h-4 text-amber-600" />
+                      <span>
+                        {lang === 'fr'
+                          ? '2. Situation Comptable Détaillée par Ouvrage'
+                          : '2. تفصيل الوضعية المحاسباتية لكل كتاب على حدة'}
+                      </span>
+                    </h3>
+
+                    <button
+                      onClick={() => setActiveTab('upload_book')}
+                      className="text-xs font-bold text-emerald-700 hover:text-emerald-800 flex items-center gap-1 cursor-pointer"
                     >
-                      <div className="flex items-center gap-3 min-w-0">
+                      <PlusCircle className="w-3.5 h-3.5" />
+                      <span>{lang === 'fr' ? 'Ajouter un nouveau livre' : 'إضافة كتاب جديد'}</span>
+                    </button>
+                  </div>
+
+                  {/* Professor PDF Upload Toast Banner */}
+                  {profPdfToast && (
+                    <div className="p-3.5 bg-emerald-50 border border-emerald-300 rounded-2xl text-emerald-900 text-xs font-semibold flex items-center justify-between shadow-xs animate-in fade-in">
+                      <div className="flex items-center gap-2">
+                        <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                        <span>{profPdfToast}</span>
+                      </div>
+                      <button
+                        onClick={() => setProfPdfToast(null)}
+                        className="text-stone-400 hover:text-stone-700 text-xs p-1 cursor-pointer font-bold"
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  )}
+
+                  {recentlyUploadedBook && (
+                    <div className="p-4 bg-emerald-50 border border-emerald-300 rounded-2xl flex flex-col sm:flex-row items-center justify-between gap-3 shadow-xs animate-in fade-in">
+                      <div className="flex items-center gap-3">
                         <img
-                          src={b.coverImage}
-                          alt={b.title}
-                          className="w-10 h-14 object-cover rounded-md border border-stone-300 shrink-0"
+                          src={recentlyUploadedBook.coverImage}
+                          alt={recentlyUploadedBook.title}
+                          className="w-12 h-16 object-cover rounded-lg shadow-sm border border-emerald-200 shrink-0"
                           referrerPolicy="no-referrer"
                         />
-                        <div className="min-w-0">
-                          <h4 className="text-xs font-bold text-stone-900 truncate">
-                            {lang === 'ar' && b.titleAr ? b.titleAr : b.title}
-                          </h4>
-                          <div className="text-[11px] text-stone-500">
-                            {b.facultyLabel} · {b.semester} · {b.priceMAD > 0 ? `${b.priceMAD} DH` : 'Gratuit'}
+                        <div>
+                          <div className="text-xs font-bold text-emerald-950 flex items-center gap-1.5">
+                            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                            <span>
+                              {lang === 'fr'
+                                ? 'Polycopié publié avec succès dans la bibliothèque !'
+                                : 'تم إيداع ونشر المرجع بنجاح في المكتبة!'}
+                            </span>
                           </div>
+                          <p className="text-[11px] text-emerald-800 mt-0.5">
+                            {lang === 'fr'
+                              ? 'Diffusez le lien officiel à vos étudiants pour leur permettre d\'acquérir le livre.'
+                              : 'شارك الرابط الرسمي مع طلبتك لتمكينهم من اقتناء الكتاب مباشرة.'}
+                          </p>
                         </div>
                       </div>
-
                       <div className="flex items-center gap-2 shrink-0">
                         {onOpenReader && (
                           <button
                             type="button"
                             onClick={() => {
                               onClose();
-                              onOpenReader(b);
+                              onOpenReader(recentlyUploadedBook);
                             }}
-                            className="px-2.5 py-1.5 bg-stone-900 hover:bg-stone-800 text-white font-bold text-[11px] rounded-lg transition-all flex items-center gap-1.5 shadow-xs cursor-pointer"
-                            title={lang === 'fr' ? 'Ouvrir et lire dans le lecteur sécurisé' : 'فتح ومطالعة المقرر في القارئ المشفر'}
+                            className="px-3.5 py-2 bg-stone-900 hover:bg-stone-800 text-white font-black text-xs rounded-xl shadow-md transition-all flex items-center gap-1.5 cursor-pointer"
                           >
-                            <BookOpen className="w-3.5 h-3.5 text-amber-400" />
-                            <span>{lang === 'fr' ? 'Lire' : 'قراءة'}</span>
+                            <BookOpen className="w-4 h-4 text-amber-400" />
+                            <span>{lang === 'fr' ? 'Lire maintenant' : 'مطالعة المقرر الآن'}</span>
                           </button>
                         )}
-                        <label
-                          className="px-2.5 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-950 font-bold text-[11px] rounded-lg transition-all flex items-center gap-1.5 shadow-xs cursor-pointer border border-emerald-300"
-                          title={lang === 'fr' ? 'Uploader ou remplacer le fichier PDF de ce cours' : 'رفع أو تغيير ملف الـ PDF لهذا المقرر'}
-                        >
-                          <Upload className="w-3.5 h-3.5 text-emerald-700" />
-                          <span>PDF</span>
-                          <input
-                            type="file"
-                            accept=".pdf"
-                            className="hidden"
-                            onChange={(e) => handleUploadPdfForProfBook(b.id, e)}
-                          />
-                        </label>
                         <button
                           type="button"
-                          onClick={() => setSharingModalBook(b)}
-                          className="px-2.5 py-1.5 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-stone-950 font-bold text-[11px] rounded-lg transition-all flex items-center gap-1.5 shadow-xs cursor-pointer"
-                          title={lang === 'fr' ? 'Partager le lien du cours pour inscription et accès au tarif préférentiel' : 'تقاسم رابط المقرر لتسجيل الطلبة والاستفادة من التعريفة التفضيلية'}
+                          onClick={() => setSharingModalBook(recentlyUploadedBook)}
+                          className="px-4 py-2 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-stone-950 font-black text-xs rounded-xl shadow-md transition-all flex items-center gap-2 cursor-pointer"
                         >
-                          <Share2 className="w-3.5 h-3.5" />
-                          <span>{lang === 'fr' ? 'Partager' : 'تقاسم'}</span>
+                          <Share2 className="w-4 h-4 text-stone-950" />
+                          <span>{lang === 'fr' ? 'Partager le Cours' : 'تقاسم الرابط'}</span>
                         </button>
-                        <span className="hidden sm:inline-block text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-1 rounded-md border border-emerald-200">
-                          DRM
-                        </span>
                       </div>
                     </div>
-                  ))}
+                  )}
+
+                  {perBookAccounting.length === 0 ? (
+                    <div className="p-8 text-center bg-stone-50 border border-stone-200 rounded-2xl">
+                      <BookOpen className="w-8 h-8 text-stone-300 mx-auto mb-2" />
+                      <p className="text-xs text-stone-500">
+                        {lang === 'fr'
+                          ? 'Aucun livre enregistré pour le moment. Cliquez sur "Déposer un Livre" pour commencer.'
+                          : 'لا توجد مقررات مسجلة حالياً. اضغط على "رفع وإيداع مقرر جديد" للبدء.'}
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="space-y-3.5">
+                      {perBookAccounting.map((item) => (
+                        <div
+                          key={item.bookKey}
+                          className="p-4 bg-white border border-stone-200 hover:border-amber-300 rounded-2xl shadow-2xs transition-all space-y-3.5"
+                        >
+                          {/* Book Header & Action Controls */}
+                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-stone-100">
+                            <div className="flex items-center gap-3 min-w-0">
+                              {item.bookObj?.coverImage ? (
+                                <img
+                                  src={item.bookObj.coverImage}
+                                  alt={item.title}
+                                  className="w-11 h-15 object-cover rounded-lg border border-stone-200 shrink-0"
+                                  referrerPolicy="no-referrer"
+                                />
+                              ) : (
+                                <div className="w-11 h-15 rounded-lg bg-stone-900 text-amber-400 flex items-center justify-center shrink-0 border border-stone-700">
+                                  <BookOpen className="w-5 h-5" />
+                                </div>
+                              )}
+                              <div className="min-w-0">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <h4 className="text-sm font-black text-stone-900 truncate">
+                                    {item.title}
+                                  </h4>
+                                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-stone-100 text-stone-700 border border-stone-200">
+                                    {lang === 'fr'
+                                      ? `Prix unitaire : ${item.unitPrice} DH`
+                                      : `سعر النسخة: ${item.unitPrice} درهم`}
+                                  </span>
+                                  {item.pendingCount > 0 && (
+                                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300">
+                                      +{item.pendingCount} {lang === 'fr' ? 'en attente' : 'قيد المراجعة'}
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="text-[11px] text-stone-500 mt-0.5">
+                                  {item.bookObj
+                                    ? `${item.bookObj.facultyLabel} · ${item.bookObj.semester}`
+                                    : lang === 'fr'
+                                    ? 'Registre des ventes certifiées DRM'
+                                    : 'سجل المبيعات والتراخيص المعتمدة'}
+                                </div>
+                              </div>
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                              {/* Dedicated Button to View Buyers of THIS Specific Book */}
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSelectedBookFilter(item.bookKey);
+                                  setIsStudentListOpen(true);
+                                }}
+                                className="px-3 py-1.5 bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-300 font-black text-[11px] rounded-xl transition-colors flex items-center gap-1.5 cursor-pointer"
+                              >
+                                <Users className="w-3.5 h-3.5 text-amber-800" />
+                                <span>
+                                  {lang === 'fr'
+                                    ? `Étudiants (${item.salesCount})`
+                                    : `لائحة الطلبة (${item.salesCount})`}
+                                </span>
+                              </button>
+
+                              {item.bookObj && onOpenReader && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    onClose();
+                                    onOpenReader(item.bookObj!);
+                                  }}
+                                  className="px-2.5 py-1.5 bg-stone-900 hover:bg-stone-800 text-white font-bold text-[11px] rounded-xl transition-all flex items-center gap-1 cursor-pointer"
+                                >
+                                  <BookOpen className="w-3.5 h-3.5 text-amber-400" />
+                                  <span>{lang === 'fr' ? 'Lire' : 'قراءة'}</span>
+                                </button>
+                              )}
+
+                              {item.bookObj && (
+                                <>
+                                  <label
+                                    className="px-2.5 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-950 font-bold text-[11px] rounded-xl transition-all flex items-center gap-1 cursor-pointer border border-emerald-300"
+                                    title={lang === 'fr' ? 'Mettre à jour le PDF' : 'رفع أو تحديث ملف PDF'}
+                                  >
+                                    <Upload className="w-3.5 h-3.5 text-emerald-700" />
+                                    <span>PDF</span>
+                                    <input
+                                      type="file"
+                                      accept=".pdf"
+                                      className="hidden"
+                                      onChange={(e) => handleUploadPdfForProfBook(item.bookObj!.id, e)}
+                                    />
+                                  </label>
+
+                                  <button
+                                    type="button"
+                                    onClick={() => setSharingModalBook(item.bookObj!)}
+                                    className="px-2.5 py-1.5 bg-stone-100 hover:bg-stone-200 text-stone-800 border border-stone-300 font-bold text-[11px] rounded-xl transition-all flex items-center gap-1 cursor-pointer"
+                                  >
+                                    <Share2 className="w-3.5 h-3.5" />
+                                    <span>{lang === 'fr' ? 'Partager' : 'تقاسم'}</span>
+                                  </button>
+                                </>
+                              )}
+                            </div>
+                          </div>
+
+                          {/* 4 Per-Book Financial Accounting Metrics */}
+                          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+                            <div className="p-2.5 bg-stone-50 border border-stone-200/80 rounded-xl">
+                              <div className="text-[11px] text-stone-500">
+                                {lang === 'fr' ? 'Copies Vendues' : 'عدد النسخ المقتناة'}
+                              </div>
+                              <div className="text-sm font-black text-stone-900 font-mono mt-0.5">
+                                {item.salesCount}{' '}
+                                <span className="text-[10px] font-semibold text-stone-500">
+                                  {lang === 'fr' ? 'étudiant(s)' : 'طالب'}
+                                </span>
+                              </div>
+                            </div>
+
+                            <div className="p-2.5 bg-stone-50 border border-stone-200/80 rounded-xl">
+                              <div className="text-[11px] text-stone-500">
+                                {lang === 'fr' ? 'Total Brut (100%)' : 'مداخيل الكتاب (100%)'}
+                              </div>
+                              <div className="text-sm font-black text-stone-900 font-mono mt-0.5">
+                                {item.grossMAD.toFixed(2)} {lang === 'fr' ? 'DH' : 'درهم'}
+                              </div>
+                            </div>
+
+                            <div className="p-2.5 bg-emerald-50/70 border border-emerald-200 rounded-xl">
+                              <div className="text-[11px] text-emerald-800 font-semibold">
+                                {lang === 'fr' ? 'Part Auteur (80%)' : 'صافي الأستاذ (80%)'}
+                              </div>
+                              <div className="text-sm font-black text-emerald-700 font-mono mt-0.5">
+                                {item.authorPartMAD.toFixed(2)} {lang === 'fr' ? 'DH' : 'درهم'}
+                              </div>
+                            </div>
+
+                            <div className="p-2.5 bg-amber-50/80 border border-amber-300 rounded-xl">
+                              <div className="text-[11px] text-amber-950 font-semibold">
+                                {lang === 'fr' ? 'À verser Plateforme (20%)' : 'تحويل للمنصة (20%)'}
+                              </div>
+                              <div className="text-sm font-black text-amber-900 font-mono mt-0.5">
+                                {item.platformPartMAD.toFixed(2)} {lang === 'fr' ? 'DH' : 'درهم'}
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
-              )}
-            </div>
+
+                {/* =====================================================================
+                    3. إعدادات الحساب البنكي (RIB) والقن السري (PIN)
+                   ===================================================================== */}
+                <div className="p-4 bg-stone-50 border border-stone-200 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div className="flex items-center gap-3">
+                    <div className="p-2.5 bg-stone-200/80 text-stone-700 rounded-xl">
+                      <CreditCard className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <div className="text-xs font-bold text-stone-900 flex items-center gap-2">
+                        <span>
+                          {lang === 'fr'
+                            ? 'Compte Bancaire de Réception (RIB)'
+                            : 'الحساب البنكي الخاص بالأستاذ (RIB)'}
+                        </span>
+                        <span className="text-[10px] text-stone-500 font-mono">({editedBankName})</span>
+                      </div>
+                      {isEditingRib ? (
+                        <div className="flex flex-wrap items-center gap-2 mt-1">
+                          <input
+                            type="text"
+                            value={editedRib}
+                            onChange={(e) => setEditedRib(e.target.value)}
+                            placeholder="24 chiffres RIB"
+                            className="p-1.5 px-2.5 text-xs font-mono border border-stone-300 rounded-lg w-60 bg-white"
+                          />
+                          <input
+                            type="text"
+                            value={editedBankName}
+                            onChange={(e) => setEditedBankName(e.target.value)}
+                            placeholder="Nom de Banque"
+                            className="p-1.5 px-2.5 text-xs border border-stone-300 rounded-lg w-36 bg-white"
+                          />
+                          <button
+                            onClick={handleSaveRib}
+                            className="p-1.5 px-3 bg-emerald-600 text-white text-xs font-bold rounded-lg hover:bg-emerald-700 flex items-center gap-1 cursor-pointer"
+                          >
+                            <Save className="w-3 h-3" />
+                            <span>{lang === 'fr' ? 'Enregistrer' : 'حفظ'}</span>
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="text-xs font-mono text-stone-600 tracking-wider mt-0.5">
+                          {professor.bankRib}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    {effectivePendingPayoutMAD > 0 && (
+                      <button
+                        onClick={handleRequestPayoutClick}
+                        className="px-3 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs rounded-xl transition-all cursor-pointer"
+                      >
+                        {lang === 'fr' ? 'Demander Virement' : 'طلب تحويل المستحقات'}
+                      </button>
+                    )}
+                    {!isEditingRib && (
+                      <button
+                        onClick={() => setIsEditingRib(true)}
+                        className="px-3 py-1.5 text-xs font-semibold text-stone-700 hover:text-stone-900 bg-white border border-stone-300 rounded-xl hover:bg-stone-100 flex items-center gap-1 cursor-pointer"
+                      >
+                        <Edit2 className="w-3 h-3" />
+                        <span>{lang === 'fr' ? 'Modifier RIB' : 'تعديل الحساب'}</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {/* Security PIN Settings for Professor */}
+                <div className="p-4 bg-stone-50 border border-stone-200 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div className="flex items-center gap-3">
+                    <div className="p-2.5 bg-sky-100 text-sky-800 rounded-xl">
+                      <KeyRound className="w-5 h-5 text-sky-700" />
+                    </div>
+                    <div>
+                      <div className="text-xs font-bold text-stone-900 flex items-center gap-2">
+                        <span>
+                          {lang === 'fr'
+                            ? 'Sécurité du Compte · Code Secret (PIN)'
+                            : 'أمان الحساب · القن السري للأستاذ'}
+                        </span>
+                        <span className="text-[10px] bg-stone-200 text-stone-700 font-mono px-2 py-0.5 rounded">
+                          ••••••
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-stone-500">
+                        {lang === 'fr'
+                          ? 'Modifiez votre code d\'accès secret utilisé lors de la connexion.'
+                          : 'تغيير القن السري الخاص بحساب الأستاذ والمستخدم للدخول وحماية المستحقات.'}
+                      </div>
+                    </div>
+                  </div>
+
+                  {!isChangingPin ? (
+                    <button
+                      type="button"
+                      onClick={() => setIsChangingPin(true)}
+                      className="px-3 py-1.5 text-xs font-semibold text-sky-800 hover:text-sky-950 bg-sky-50 border border-sky-300 rounded-xl hover:bg-sky-100 flex items-center gap-1 cursor-pointer"
+                    >
+                      <KeyRound className="w-3.5 h-3.5" />
+                      <span>{lang === 'fr' ? 'Changer mon PIN' : 'تغيير القن السري'}</span>
+                    </button>
+                  ) : (
+                    <form onSubmit={handleChangePinSubmit} className="flex flex-wrap items-center gap-2">
+                      <input
+                        type="password"
+                        required
+                        value={currentPinInput}
+                        onChange={(e) => setCurrentPinInput(e.target.value)}
+                        placeholder={lang === 'fr' ? 'Ancien PIN' : 'القن القديم'}
+                        className="px-2.5 py-1.5 text-xs font-mono border border-stone-300 rounded-lg w-24 bg-white"
+                      />
+                      <input
+                        type="password"
+                        required
+                        value={newPinInput}
+                        onChange={(e) => setNewPinInput(e.target.value)}
+                        placeholder={lang === 'fr' ? 'Nouveau PIN' : 'القن الجديد'}
+                        className="px-2.5 py-1.5 text-xs font-mono border border-stone-300 rounded-lg w-24 bg-white"
+                      />
+                      <input
+                        type="password"
+                        required
+                        value={confirmNewPinInput}
+                        onChange={(e) => setConfirmNewPinInput(e.target.value)}
+                        placeholder={lang === 'fr' ? 'Confirmer' : 'تأكيد'}
+                        className="px-2.5 py-1.5 text-xs font-mono border border-stone-300 rounded-lg w-24 bg-white"
+                      />
+                      <button
+                        type="submit"
+                        className="px-3 py-1.5 bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold rounded-lg cursor-pointer flex items-center gap-1"
+                      >
+                        <Save className="w-3 h-3" />
+                        <span>{lang === 'fr' ? 'Valider' : 'حفظ'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsChangingPin(false);
+                          setPinChangeError(null);
+                        }}
+                        className="px-2.5 py-1.5 text-xs text-stone-500 hover:bg-stone-200 rounded-lg"
+                      >
+                        {lang === 'fr' ? 'Annuler' : 'إلغاء'}
+                      </button>
+                    </form>
+                  )}
+                </div>
+
+                {pinChangeError && (
+                  <div className="p-3 bg-rose-50 border border-rose-300 rounded-xl text-xs text-rose-800 flex items-center gap-2">
+                    <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+                    <span>{pinChangeError}</span>
+                  </div>
+                )}
+
+                {pinChangeSuccessToast && (
+                  <div className="p-3 bg-emerald-50 border border-emerald-300 rounded-xl text-xs text-emerald-800 flex items-center gap-2">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                    <span>
+                      {lang === 'fr'
+                        ? 'Code secret (PIN) mis à jour avec succès !'
+                        : 'تم تحديث القن السري للأستاذ بنجاح!'}
+                    </span>
+                  </div>
+                )}
+              </>
+            )}
           </div>
         )}
 

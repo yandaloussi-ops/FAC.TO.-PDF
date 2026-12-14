@@ -519,6 +519,8 @@ export const MoroccanCheckoutModal: React.FC<MoroccanCheckoutModalProps> = ({
         key: generatedDrmKey,
         bookId: book?.id || '',
         bookTitle: book?.title || '',
+        bookAuthor: (book as any)?.author || '',
+        bookPrice: actualPrice,
         studentEmail: finalEmail,
         studentName: finalName,
         studentPhone: finalPhone,
