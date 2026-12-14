@@ -638,9 +638,69 @@ saveProfessorToFirestore(newProf);
               </div>
             </div>
 
-            {/* Contract Agreement & CNDP Privacy Consent for Professor (User Request 2) */}
-            <div className="p-3.5 bg-stone-50 border border-stone-200 rounded-2xl space-y-2">
-              <label className="flex items-start gap-2.5 cursor-pointer">
+            {/* Full Professor Onboarding Contract + Mandatory Approval */}
+            <div className="p-4 bg-stone-50 border border-stone-200 rounded-2xl space-y-3">
+              <div className="flex items-center justify-between gap-2 pb-2 border-b border-stone-200">
+                <span className="text-xs font-black text-stone-900">
+                  {lang === 'fr'
+                    ? '📜 Contrat d\'Adhésion Enseignant & Auteur — FAC en PDF'
+                    : '📜 عقد انضمام أستاذ ومؤلف إلى منصة FAC en PDF'}
+                </span>
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200">
+                  {lang === 'fr' ? 'Adhésion 0 DH · 80% / 20%' : 'انخراط مجاني · 80% / 20%'}
+                </span>
+              </div>
+
+              <div className="max-h-44 overflow-y-auto bg-white border border-stone-200 rounded-xl p-3 space-y-2 text-[11px] text-stone-700 leading-relaxed">
+                <p>
+                  <strong>{lang === 'fr' ? '1. Adhésion gratuite :' : '1. مجانية الانضمام:'}</strong>{' '}
+                  {lang === 'fr'
+                    ? 'L\'adhésion à la plateforme est 100% gratuite (0 DH) sans abonnement.'
+                    : 'الانضمام إلى فضاء الأساتذة مجاني بالكامل (0 درهم) بدون أي رسوم اشتراك.'}
+                </p>
+                <p>
+                  <strong>{lang === 'fr' ? '2. Propriété intellectuelle & DRM :' : '2. الملكية الفكرية والحماية DRM:'}</strong>{' '}
+                  {lang === 'fr'
+                    ? 'L\'enseignant conserve l\'intégralité de ses droits moraux et patrimoniaux. La plateforme déploie ses mécanismes DRM (filigrane nominatif, session unique, anti-téléchargement).'
+                    : 'يحتفظ الأستاذ بكامل حقوقه المعنوية والمادية، وتوفر المنصة آليات الحماية الرقمية المتاحة (DRM، العلامة المائية، الجلسة الفردية) للحد من القرصنة.'}
+                </p>
+                <p>
+                  <strong>{lang === 'fr' ? '3. Responsabilité du contenu :' : '3. مسؤولية المحتوى العلمي:'}</strong>{' '}
+                  {lang === 'fr'
+                    ? 'Le contenu scientifique et pédagogique des ouvrages relève de la responsabilité directe et exclusive de l\'auteur ; la plateforme n\'est pas responsable de leur contenu.'
+                    : 'محتوى الكتب والمطبوعات مسؤولية مباشرة وكاملة لصاحبه، والمنصة غير مسؤولة عن محتواها العلمي أو الفكري.'}
+                </p>
+                <p>
+                  <strong>{lang === 'fr' ? '4. Répartition financière (80% / 20%) :' : '4. التقاسم المالي (80% / 20%):'}</strong>{' '}
+                  {lang === 'fr'
+                    ? '80% nets reviennent à l\'enseignant et 20% à la plateforme. L\'enseignant peut soit percevoir ses droits via virement bancaire (RIB), soit encaisser directement 100% des ventes et transférer la part plateforme (20%).'
+                    : 'تُوزع العائدات بنسبة 80% صافية للأستاذ و20% للمنصة، مع إمكانية استلام الأستاذ لمستحقاته عبر التحويل البنكي (RIB) أو استقباله لكافة الأموال مباشرة وتحويل نصيب المنصة (20%).'}
+                </p>
+                <p className="p-2 bg-amber-50/90 border border-amber-200 rounded-lg text-amber-950 font-semibold">
+                  <strong>
+                    {lang === 'fr'
+                      ? '5. Continuité 24h/24 et 7j/7 & Dépôt d\'Archive :'
+                      : '5. ضمان استمرارية الخدمة 24/24 و 7/7 وإيداع نسخة الأرشيف:'}
+                  </strong>{' '}
+                  {lang === 'fr'
+                    ? 'Afin de garantir la continuité des services de la plateforme ouverts aux étudiants 24h/24 et 7j/7, l\'enseignant dépose auprès des archives de la plateforme une copie PDF de son ouvrage ainsi que l\'image de couverture en les envoyant à l\'adresse e-mail : fac.en.pdf.maroc@gmail.com.'
+                    : 'ضماناً لاستمرار خدمات المنصة مفتوحة في وجه الطلبة 24/24 و 7/7، يودع الأستاذ لدى أرشيف المنصة نسخة PDF من مؤلفه وصورة الغلاف بإرسالها إلى البريد الإلكتروني: fac.en.pdf.maroc@gmail.com.'}
+                </p>
+                <p>
+                  <strong>{lang === 'fr' ? '6. Maintien des accès & Limite technique :' : '6. استمرارية الولوج وحدود المسؤولية التقنية:'}</strong>{' '}
+                  {lang === 'fr'
+                    ? 'La suppression définitive d\'un titre se fait en coordination avec l\'administration pour préserver les licences actives des étudiants. La plateforme n\'est pas responsable des pannes d\'appareils, de la couverture réseau ou de l\'épuisement du forfait internet.'
+                    : 'يتم الحذف النهائي لأي كتاب بالتنسيق مع الإدارة حفاظاً على حقوق الطلبة المقتنين، والمنصة غير مسؤولة عن أعطاب الأجهزة أو سوء تغطية الشبكة أو نفاذ الرصيد.'}
+                </p>
+                <p>
+                  <strong>{lang === 'fr' ? '7. Protection des données (CNDP 09-08) :' : '7. حماية المعطيات الشخصية (CNDP 09-08):'}</strong>{' '}
+                  {lang === 'fr'
+                    ? 'Vos données personnelles et bancaires (RIB) sont protégées conformément à la loi 09-08 et utilisées exclusivement pour la gestion de votre compte.'
+                    : 'تُحفظ معطيات الأستاذ الشخصية والبنكية بسرية تامة طبقاً للقانون رقم 09-08 وتُستعمل حصراً لتسيير حسابه وصرف مستحقاته.'}
+                </p>
+              </div>
+
+              <label className="flex items-start gap-2.5 cursor-pointer pt-1">
                 <input
                   type="checkbox"
                   checked={termsAccepted}
@@ -650,13 +710,8 @@ saveProfessorToFirestore(newProf);
                 <div className="text-xs text-stone-700 leading-relaxed select-none">
                   <span className="font-bold text-stone-900">
                     {lang === 'fr'
-                      ? 'J\'accepte le contrat d\'adhésion enseignant, les conditions générales et le traitement de mes coordonnées.'
-                      : 'أوافق على عقد استعمال التطبيق للأستاذ، والشروط العامة، وعلى استعمال ومعالجة المعلومات الشخصية.'}
-                  </span>{' '}
-                  <span className="text-stone-500 text-[11px] block mt-0.5">
-                    {lang === 'fr'
-                      ? 'Les droits d\'auteur sont garantis et vos coordonnées bancaires sont chiffrées selon la législation CNDP 09-08.'
-                      : 'حقوق التأليف مصونة قانونياً ومعطيات حسابك البنكي مشفرة ومحمية بسرية تامة طبقاً لقانون CNDP رقم 09-08.'}
+                      ? 'J\'ai lu et j\'accepte l\'intégralité du contrat d\'adhésion enseignant, y compris le dépôt d\'archive PDF + couverture (fac.en.pdf.maroc@gmail.com).'
+                      : 'أقرّ بأنني قرأت عقد انضمام الأستاذ بالكامل وأوافق على جميع بنوده، بما في ذلك إيداع نسخة PDF وصورة الغلاف بأرشيف المنصة (fac.en.pdf.maroc@gmail.com).'}
                   </span>
                 </div>
               </label>
@@ -664,13 +719,13 @@ saveProfessorToFirestore(newProf);
               <div className="flex items-center justify-end pt-1 border-t border-stone-200">
                 <button
                   type="button"
-                  onClick={() => onOpenTerms ? onOpenTerms('guide_professor') : null}
+                  onClick={() => onOpenTerms ? onOpenTerms('terms_contract') : null}
                   className="text-[11px] font-bold text-amber-700 hover:text-amber-900 underline flex items-center gap-1 cursor-pointer"
                 >
                   <span>
                     {lang === 'fr'
-                      ? 'Lire les détails du contrat enseignant et la charte de confidentialité →'
-                      : 'قراءة تفاصيل عقد انخراط الأستاذ وبنود حماية المعطيات ←'}
+                      ? 'Ouvrir le contrat complet dans une fenêtre dédiée →'
+                      : 'فتح النص الكامل لعقد المنصة في نافذة مستقلة ←'}
                   </span>
                 </button>
               </div>

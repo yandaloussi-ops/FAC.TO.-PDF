@@ -375,6 +375,19 @@ export const UserGuideAndTermsModal: React.FC<UserGuideAndTermsModalProps> = ({
                       : 'محتوى الكتب مسؤولية مباشرة لصاحبه، والمنصة غير مسؤولة عن محتواه.'}
                   </p>
                 </div>
+
+                <div className="p-3.5 bg-amber-50 rounded-xl border border-amber-300">
+                  <h5 className="font-bold text-amber-950 mb-1">
+                    {lang === 'fr'
+                      ? 'Article 9 (Contrat Enseignant) : Continuité 24h/24 et 7j/7 & Dépôt d\'Archive'
+                      : 'المادة 9 (عقد انضمام الأستاذ) : ضمان استمرارية الخدمة 24/24 و 7/7 وإيداع نسخة الأرشيف'}
+                  </h5>
+                  <p className="text-amber-950">
+                    {lang === 'fr'
+                      ? 'Afin de garantir la continuité des services de la plateforme ouverts aux étudiants 24h/24 et 7j/7, l\'enseignant dépose auprès des archives de la plateforme une copie PDF de son ouvrage et l\'image de couverture en les envoyant à l\'adresse e-mail : fac.en.pdf.maroc@gmail.com. Les revenus nets sont partagés à hauteur de 80% pour l\'enseignant et 20% pour la plateforme (avec possibilité pour l\'enseignant de recevoir 100% des paiements et de transférer la part plateforme de 20%).'
+                      : 'ضماناً لاستمرار خدمات المنصة مفتوحة في وجه الطلبة 24/24 و 7/7، يودع الأستاذ لدى أرشيف المنصة نسخة PDF من مؤلفه وصورة الغلاف بإرسالها إلى البريد الإلكتروني: fac.en.pdf.maroc@gmail.com. وتُوزّع العائدات بنسبة 80% للأستاذ المؤلف و20% للمنصة، مع إمكانية استقبال الأستاذ لكافة الأموال مباشرة وتحويل نصيب المنصة (20%).'}
+                  </p>
+                </div>
               </div>
             </div>
           )}
