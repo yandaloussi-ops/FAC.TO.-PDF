@@ -29,6 +29,7 @@ interface BookDetailModalProps {
   adminRib?: string;
   onClose: () => void;
   onOpenReader: (book: Book) => void;
+  onOpenCheckout?: (book: Book) => void;
   onAcquire: (
     bookId: string,
     method?: MoroccanPaymentMethod,
@@ -45,6 +46,7 @@ export const BookDetailModal: React.FC<BookDetailModalProps> = ({
   adminRib = '011 780 0000 998877665544 90',
   onClose,
   onOpenReader,
+  onOpenCheckout,
   onAcquire,
   lang,
 }) => {
@@ -96,8 +98,9 @@ export const BookDetailModal: React.FC<BookDetailModalProps> = ({
                   if (isAcquired) {
                     onClose();
                     onOpenReader(book);
-                  } else if (book.isFree) {
-                    onAcquire(book.id);
+                  } else if (onOpenCheckout) {
+                    onClose();
+                    onOpenCheckout(book);
                   } else {
                     setIsCheckoutModalOpen(true);
                   }
@@ -287,63 +290,35 @@ export const BookDetailModal: React.FC<BookDetailModalProps> = ({
                     <>
                       <button
                         onClick={() => {
-                          onClose();
-                          onAcquire(book);
+                          if (onOpenCheckout) {
+                            onClose();
+                            onOpenCheckout(book);
+                          } else {
+                            setIsCheckoutModalOpen(true);
+                          }
                         }}
-                        className="py-3 px-4 bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs rounded-xl transition-colors flex items-center justify-center gap-2 cursor-pointer shadow-sm"
+                        className="flex-1 py-3.5 px-5 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-stone-950 font-black text-xs sm:text-sm rounded-xl shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer"
                       >
-                        <Lock className="w-4 h-4 text-white" />
+                        <ShoppingBag className="w-4 h-4" />
                         <span>
-                          {lang === 'fr'
-                            ? '🔒 Débloquer le cours complet (Licence DRM)'
-                            : '🔒 فك قفل المقرر كاملاً (رخصة DRM)'}
+                          {book.isFree
+                            ? lang === 'fr'
+                              ? 'Acquérir le livre (Gratuit)'
+                              : 'اقتناء الكتاب (مجاني)'
+                            : lang === 'fr'
+                            ? `Acquérir le livre (${book.priceMAD} DH)`
+                            : `اقتناء الكتاب (${book.priceMAD} درهم)`}
                         </span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={handleDownloadSyllabus}
-                        className={`py-3 px-3.5 border font-semibold text-xs rounded-xl transition-colors flex items-center justify-center gap-1.5 cursor-pointer ${
-                          syllabusDownloaded
-                            ? 'bg-emerald-50 border-emerald-300 text-emerald-800'
-                            : 'border-stone-300 hover:border-stone-400 text-stone-700 bg-stone-50'
-                        }`}
-                        title="Télécharger le plan officiel et syllabus du cours"
-                      >
-                        <Download className="w-3.5 h-3.5 text-amber-600" />
-                        <span>{syllabusDownloaded ? (lang === 'fr' ? 'Fiche téléchargée !' : 'تم التحميل!') : (lang === 'fr' ? 'Plan du cours' : 'بطاقة المقرر')}</span>
                       </button>
 
                       <button
                         type="button"
                         onClick={() => setIsShareModalOpen(true)}
-                        className="py-3 px-3.5 border border-amber-300 bg-amber-50/70 hover:bg-amber-100 text-amber-950 font-bold text-xs rounded-xl transition-colors flex items-center justify-center gap-1.5 cursor-pointer shadow-2xs"
-                        title={lang === 'fr' ? 'Partager le lien du cours pour inscription et accès au tarif préférentiel' : 'تقاسم رابط المقرر للتسجيل والاستفادة من التعريفة التفضيلية للطلبة'}
+                        className="py-3 px-3.5 border border-stone-200 bg-stone-50 hover:bg-stone-100 text-stone-700 font-semibold text-xs rounded-xl transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+                        title={lang === 'fr' ? 'Partager le lien du cours' : 'تقاسم رابط الكتاب مع الزملاء'}
                       >
                         <Share2 className="w-3.5 h-3.5 text-amber-700" />
-                        <span>{lang === 'fr' ? 'Partager le cours' : 'تقاسم المقرر'}</span>
-                      </button>
-
-                      <button
-                        onClick={() => {
-                          if (book.isFree) {
-                            onAcquire(book.id);
-                          } else {
-                            setIsCheckoutModalOpen(true);
-                          }
-                        }}
-                        className="flex-1 py-3 px-4 bg-gradient-to-r from-amber-600 to-amber-500 hover:from-amber-500 hover:to-amber-400 text-stone-950 font-black text-xs rounded-xl shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer"
-                      >
-                        <Sparkles className="w-4 h-4" />
-                        <span>
-                          {book.isFree
-                            ? lang === 'fr'
-                              ? 'Activer le polycopié gratuit'
-                              : 'تفعيل المطبوع مجاناً'
-                            : lang === 'fr'
-                            ? `Activer la Licence Étudiant (${book.priceMAD} DH)`
-                            : `تفعيل الترخيص الأكاديمي (${book.priceMAD} درهم)`}
-                        </span>
+                        <span>{lang === 'fr' ? 'Partager' : 'مشاركة'}</span>
                       </button>
                     </>
                   )}

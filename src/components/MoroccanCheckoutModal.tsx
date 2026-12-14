@@ -1,77 +1,505 @@
 import emailjs from '@emailjs/browser';
 import React, { useState } from 'react';
 import { db, storage } from '../firebase';
-import { collection, addDoc, serverTimestamp, doc, setDoc, arrayUnion } from 'firebase/firestore';
+import { collection, addDoc, serverTimestamp, doc, setDoc } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
-import { X, Upload, CheckCircle2, Loader2, CreditCard, Phone, Key, ShieldCheck, ExternalLink } from 'lucide-react';
-
-interface Book {
-  id: string;
-  title: string;
-  price?: number;
-  priceMAD?: number;
-}
+import {
+  X,
+  Upload,
+  CheckCircle2,
+  Loader2,
+  CreditCard,
+  Phone,
+  Key,
+  ShieldCheck,
+  User,
+  Mail,
+  Award,
+  KeyRound,
+  Eye,
+  EyeOff,
+  FileText,
+  ArrowLeft,
+  ArrowRight,
+  Copy,
+  Check,
+  AlertCircle,
+  BookOpen,
+  LogIn,
+  MessageCircle,
+  Sparkles,
+} from 'lucide-react';
+import { Book, StudentProfile } from '../types';
+import { UNIVERSITIES_DATABASE } from '../data/mockBooks';
+import {
+  getStoredStudents,
+  saveStoredStudents,
+  saveStoredCurrentStudent,
+  isStudentRegistered,
+  PLATFORM_GMAIL,
+  getOrGenerateDeviceId,
+  setLocalSessionId,
+  generateDefaultCoverSvg,
+} from '../utils/storage';
+import {
+  saveStudentToFirestore,
+  registerStudentSessionApi,
+  findStudentInFirestore,
+} from '../services/firestoreService';
 
 interface MoroccanCheckoutModalProps {
-  book: Book;
-  student?: { name?: string; email?: string; phone?: string } | null;
+  book: Book | {
+    id: string;
+    title: string;
+    titleAr?: string;
+    author?: string;
+    coverImage?: string;
+    faculty?: any;
+    facultyLabel?: string;
+    isFree?: boolean;
+    price?: number;
+    priceMAD?: number;
+  };
+  student?: StudentProfile | null;
   adminRib?: string;
   onClose: () => void;
-  onSuccess?: (method: string, details: any, drmCode?: string) => void;
-  lang?: string;
+  onSuccess?: (method: any, details: any, drmCode?: string) => void;
+  onSaveStudentProfile?: (updated: StudentProfile) => void;
+  onGoToLibrary?: () => void;
+  lang?: 'fr' | 'ar' | string;
 }
+
+const CASH_PLUS_ACCOUNT = '835780030017922633209157';
 
 export const MoroccanCheckoutModal: React.FC<MoroccanCheckoutModalProps> = ({
   book,
   student,
-  adminRib,
   onClose,
   onSuccess,
+  onSaveStudentProfile,
+  onGoToLibrary,
   lang = 'ar',
 }) => {
-  const [studentName, setStudentName] = useState(student?.name || '');
-  const [studentEmail, setStudentEmail] = useState(student?.email || '');
-  const [studentPhone, setStudentPhone] = useState(student?.phone || '');
+  const isFr = lang === 'fr';
+  const alreadyRegistered = isStudentRegistered(student);
+
+  // 3-Step Wizard State: 1 = مطبوع الاشتراك | 2 = شروط وعقد الشراء | 3 = لوحة الاقتناء
+  const [step, setStep] = useState<1 | 2 | 3>(1);
+  const [authMode, setAuthMode] = useState<'subscribe' | 'login'>('subscribe');
+  const [stepError, setStepError] = useState<string | null>(null);
+  const [processingStep1, setProcessingStep1] = useState(false);
+
+  // Step 1: Subscription Form State
+  const initialCleanName = alreadyRegistered ? (student?.fullName || '') : '';
+  const initialCleanId = alreadyRegistered ? (student?.studentId || '') : '';
+  const initialCleanEmail =
+    alreadyRegistered && student?.email && student.email !== 'etudiant@univ.ac.ma'
+      ? student.email
+      : '';
+  const initialCleanPhone =
+    student?.phone && student.phone !== '06 61 23 45 67' ? student.phone : '';
+
+  const [activeProfile, setActiveProfile] = useState<StudentProfile | null>(
+    alreadyRegistered && student ? student : null
+  );
+  const [fullName, setFullName] = useState(initialCleanName);
+  const [studentId, setStudentId] = useState(initialCleanId);
+  const [email, setEmail] = useState(initialCleanEmail);
+  const [phone, setPhone] = useState(initialCleanPhone);
+  const [pinCode, setPinCode] = useState(student?.pinCode || '');
+  const [showPin, setShowPin] = useState(false);
+
+  // University & Faculty selection (defaults to UAE / FSJES Tétouan when available)
+  const defaultUniv =
+    UNIVERSITIES_DATABASE.find((u) =>
+      student?.university ? student.university.includes(u.code) : u.code === 'UAE'
+    ) || UNIVERSITIES_DATABASE[0];
+  const [selectedUnivCode, setSelectedUnivCode] = useState<string>(defaultUniv.code);
+  const currentUniv =
+    UNIVERSITIES_DATABASE.find((u) => u.code === selectedUnivCode) || UNIVERSITIES_DATABASE[0];
+  const defaultFac =
+    (alreadyRegistered && student?.faculty) ||
+    currentUniv.faculties.find((f) => f.toLowerCase().includes('tétouan') || f.toLowerCase().includes('tetouan')) ||
+    currentUniv.faculties[0] ||
+    'FSJES Tétouan';
+  const [selectedFaculty, setSelectedFaculty] = useState<string>(defaultFac);
+
+  // Quick Login mode inside Step 1 (for returning students who already created a profile)
+  const [loginIdentifier, setLoginIdentifier] = useState('');
+  const [loginPin, setLoginPin] = useState('');
+  const [showLoginPin, setShowLoginPin] = useState(false);
+
+  // Step 2: Purchase Contract Approval State
+  const [contractAccepted, setContractAccepted] = useState(false);
+
+  // Step 3: Checkout & Receipt Upload State
   const [receiptFile, setReceiptFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [issuedDrmKey, setIssuedDrmKey] = useState<string>('');
+  const [copiedAccount, setCopiedAccount] = useState(false);
+  const [whatsAppUrl, setWhatsAppUrl] = useState<string>('');
 
-  const actualPrice = (book as any)?.priceMAD ?? book?.price ?? 23;
+  const actualPrice = Number((book as any)?.priceMAD ?? (book as any)?.price ?? 0);
+  const isActuallyFree = Boolean((book as any)?.isFree && actualPrice === 0);
+  const displayBookTitle = !isFr && (book as any)?.titleAr ? (book as any).titleAr : book.title;
 
+  const handleUniversityChange = (code: string) => {
+    setSelectedUnivCode(code);
+    const univ = UNIVERSITIES_DATABASE.find((u) => u.code === code);
+    if (univ && univ.faculties.length > 0) {
+      setSelectedFaculty(univ.faculties[0]);
+    }
+  };
+
+  const handleCopyCashPlus = async () => {
+    try {
+      await navigator.clipboard.writeText(CASH_PLUS_ACCOUNT);
+      setCopiedAccount(true);
+      setTimeout(() => setCopiedAccount(false), 2500);
+    } catch {
+      // Fallback ignored
+    }
+  };
+
+  // STEP 1A: Confirm or Create Subscription Form -> Advance to Step 2
+  const handleStep1SubscribeSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setStepError(null);
+
+    const cleanName = fullName.trim();
+    const cleanCne = studentId.trim();
+    const cleanMail = email.trim().toLowerCase();
+    const cleanTel = phone.trim();
+    const cleanPin = pinCode.trim();
+
+    if (!cleanName || !cleanCne || !cleanMail || !cleanTel) {
+      setStepError(
+        isFr
+          ? 'Veuillez remplir votre nom complet, CNE/Massar, e-mail et numéro WhatsApp.'
+          : 'يرجى تعبئة الاسم الكامل، رقم مسار/الطالب، البريد الإلكتروني، ورقم الهاتف (واتساب).'
+      );
+      return;
+    }
+
+    if (!alreadyRegistered && cleanPin.length < 4) {
+      setStepError(
+        isFr
+          ? 'Veuillez choisir un code secret (PIN) d\'au moins 4 caractères pour accéder à votre profil.'
+          : 'يرجى اختيار قن سري (PIN) من 4 أرقام أو حروف على الأقل للولوج لاحقاً إلى بروفايل الطالب.'
+      );
+      return;
+    }
+
+    setProcessingStep1(true);
+    try {
+      const storedList = getStoredStudents();
+      let existing = storedList.find(
+        (s) =>
+          (s.studentId && s.studentId.toLowerCase() === cleanCne.toLowerCase()) ||
+          (s.email && s.email.toLowerCase() === cleanMail)
+      );
+
+      // Check Firestore if not in local storage (protects existing registered students)
+      if (!existing && !alreadyRegistered) {
+        try {
+          const remoteDoc = await findStudentInFirestore(cleanMail);
+          const remoteByCne = !remoteDoc ? await findStudentInFirestore(cleanCne.toLowerCase()) : null;
+          const foundRemote = remoteDoc || remoteByCne;
+          if (foundRemote) {
+            existing = {
+              id: foundRemote.id,
+              fullName: foundRemote.fullName || foundRemote.name || cleanName,
+              studentId: foundRemote.studentId || cleanCne,
+              email: foundRemote.email || cleanMail,
+              phone: foundRemote.phone || cleanTel,
+              university: foundRemote.university || `${currentUniv.nameFr} (${currentUniv.code})`,
+              faculty: foundRemote.faculty || selectedFaculty,
+              drmLicenseKey: foundRemote.drmLicenseKey || '',
+              pinCode: foundRemote.pinCode || '',
+              status: foundRemote.status || 'active',
+              acquiredBookIds: Array.isArray(foundRemote.acquiredBookIds) ? foundRemote.acquiredBookIds : [],
+              bookProgress: foundRemote.bookProgress || {},
+            };
+          }
+        } catch (err) {
+          console.warn('Firestore lookup notice:', err);
+        }
+      }
+
+      if (existing && existing.status === 'suspended') {
+        setStepError(
+          isFr
+            ? `Ce compte étudiant est suspendu par l'administration (${PLATFORM_GMAIL}).`
+            : `تم تجميد هذا الحساب من طرف الإدارة. يرجى التواصل مع (${PLATFORM_GMAIL}).`
+        );
+        setProcessingStep1(false);
+        return;
+      }
+
+      // If an account with a PIN already exists and the student isn't logged in, verify PIN matches so accounts can't be overwritten
+      if (!alreadyRegistered && existing && existing.pinCode && existing.pinCode !== cleanPin) {
+        setStepError(
+          isFr
+            ? 'Cet e-mail ou CNE possède déjà un compte avec un autre code PIN. Saisissez votre code PIN habituel ou cliquez sur "J\'ai déjà un compte".'
+            : 'هذا البريد أو رقم مسار مسجل مسبقاً بقن سري مختلف. أدخل قنك السري المسجل أو اختر "لدي حساب مسجل سابقاً" أعلاه.'
+        );
+        setProcessingStep1(false);
+        return;
+      }
+
+      const deviceId = getOrGenerateDeviceId();
+      const updatedProfile: StudentProfile = {
+        id: (alreadyRegistered && student?.id) || existing?.id || `usr_student_${Date.now()}`,
+        studentId: cleanCne,
+        fullName: cleanName,
+        email: cleanMail,
+        phone: cleanTel,
+        faculty: selectedFaculty,
+        university: `${currentUniv.nameFr} (${currentUniv.code})`,
+        registeredDevice: 'Navigateur Web Authentifié',
+        registeredDeviceId: deviceId,
+        drmLicenseKey:
+          student?.drmLicenseKey ||
+          existing?.drmLicenseKey ||
+          `DRM-FAC-${Math.random().toString(36).substring(2, 8).toUpperCase()}`,
+        acquiredBookIds: Array.from(
+          new Set([
+            ...(Array.isArray(student?.acquiredBookIds) ? student!.acquiredBookIds : []),
+            ...(Array.isArray(existing?.acquiredBookIds) ? existing!.acquiredBookIds : []),
+          ])
+        ),
+        bookProgress: existing?.bookProgress || student?.bookProgress || {},
+        pinCode: cleanPin || student?.pinCode || existing?.pinCode || '1234',
+        status: 'active',
+      };
+
+      await saveStudentToFirestore(updatedProfile);
+
+      if (!alreadyRegistered) {
+        try {
+          const sessRes = await registerStudentSessionApi(cleanMail, cleanCne, deviceId);
+          if (sessRes?.sessionId) {
+            setLocalSessionId(sessRes.sessionId);
+            updatedProfile.activeSessionId = sessRes.sessionId;
+          }
+        } catch (sessErr: any) {
+          if (sessErr?.code === 'DEVICE_LIMIT_EXCEEDED' || sessErr?.status === 403) {
+            setStepError(
+              isFr
+                ? 'Limite de changement d\'appareil atteinte (2 max par mois). Contactez l\'administration.'
+                : (sessErr.message || 'تم تجاوز الحد الأقصى لتغيير الأجهزة (مرتان شهرياً). يرجى التواصل مع الإدارة لتصفير الجهاز.')
+            );
+            setProcessingStep1(false);
+            return;
+          }
+        }
+      }
+
+      const nextList = existing
+        ? storedList.map((s) => (s.id === existing!.id ? updatedProfile : s))
+        : [updatedProfile, ...storedList];
+      saveStoredStudents(nextList);
+      saveStoredCurrentStudent(updatedProfile);
+      setActiveProfile(updatedProfile);
+      onSaveStudentProfile?.(updatedProfile);
+
+      setStep(2);
+    } finally {
+      setProcessingStep1(false);
+    }
+  };
+
+  // STEP 1B: Quick Login for Returning Students -> Advance to Step 2
+  const handleStep1QuickLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setStepError(null);
+
+    const cleanIdent = loginIdentifier.trim().toLowerCase();
+    const cleanPin = loginPin.trim();
+    if (!cleanIdent || !cleanPin) {
+      setStepError(
+        isFr
+          ? 'Veuillez saisir votre CNE/E-mail et votre code secret (PIN).'
+          : 'يرجى إدخال رقم مسار أو البريد الإلكتروني والقن السري.'
+      );
+      return;
+    }
+
+    setProcessingStep1(true);
+    try {
+      const students = getStoredStudents();
+      let foundStudent = students.find(
+        (s) =>
+          (s.studentId && s.studentId.toLowerCase() === cleanIdent) ||
+          (s.email && s.email.toLowerCase() === cleanIdent)
+      );
+
+      if (!foundStudent) {
+        const remoteDoc = await findStudentInFirestore(cleanIdent);
+        if (remoteDoc) {
+          foundStudent = {
+            id: remoteDoc.id,
+            fullName: remoteDoc.fullName || remoteDoc.name || '',
+            studentId: remoteDoc.studentId || '',
+            email: remoteDoc.email || '',
+            phone: remoteDoc.phone || '',
+            university: remoteDoc.university || 'Université Abdelmalek Essaâdi (UAE)',
+            faculty: remoteDoc.faculty || 'FSJES Tétouan',
+            drmLicenseKey: remoteDoc.drmLicenseKey || '',
+            pinCode: remoteDoc.pinCode || '',
+            status: remoteDoc.status || 'active',
+            acquiredBookIds: Array.isArray(remoteDoc.acquiredBookIds) ? remoteDoc.acquiredBookIds : [],
+            bookProgress: remoteDoc.bookProgress || {},
+          };
+        }
+      }
+
+      if (!foundStudent) {
+        setStepError(
+          isFr
+            ? 'Aucun compte trouvé. Remplissez le formulaire d\'abonnement pour continuer.'
+            : 'لم يتم العثور على حساب مسجل بهذه المعطيات. يرجى اختيار "مطبوع اشتراك طالب" لتعبئة بياناتك.'
+        );
+        setProcessingStep1(false);
+        return;
+      }
+
+      if (foundStudent.status === 'suspended') {
+        setStepError(
+          isFr
+            ? `Ce compte est suspendu par l'administration (${PLATFORM_GMAIL}).`
+            : `تم تجميد هذا الحساب من طرف الإدارة (${PLATFORM_GMAIL}).`
+        );
+        setProcessingStep1(false);
+        return;
+      }
+
+      const expectedPin = foundStudent.pinCode || '123456';
+      if (cleanPin !== expectedPin) {
+        setStepError(
+          isFr
+            ? 'Code secret (PIN) incorrect.'
+            : 'القن السري غير صحيح. تأكد من القن أو تواصل مع الإدارة.'
+        );
+        setProcessingStep1(false);
+        return;
+      }
+
+      try {
+        const deviceId = getOrGenerateDeviceId();
+        const sessionRes = await registerStudentSessionApi(
+          foundStudent.email,
+          foundStudent.studentId,
+          deviceId
+        );
+        if (sessionRes?.sessionId) {
+          setLocalSessionId(sessionRes.sessionId);
+          foundStudent = {
+            ...foundStudent,
+            activeSessionId: sessionRes.sessionId,
+            registeredDeviceId: deviceId,
+          };
+        }
+      } catch (sessErr: any) {
+        if (sessErr?.code === 'DEVICE_LIMIT_EXCEEDED' || sessErr?.status === 403) {
+          setStepError(
+            isFr
+              ? 'Limite de changement d\'appareil atteinte (2 max par mois).'
+              : (sessErr.message || 'تم تجاوز الحد الأقصى لتغيير الأجهزة (مرتان شهرياً). يرجى التواصل مع الإدارة لتصفير الجهاز.')
+          );
+          setProcessingStep1(false);
+          return;
+        }
+      }
+
+      saveStoredCurrentStudent(foundStudent);
+      setActiveProfile(foundStudent);
+      setFullName(foundStudent.fullName);
+      setStudentId(foundStudent.studentId);
+      setEmail(foundStudent.email);
+      if (foundStudent.phone && foundStudent.phone !== '06 61 23 45 67') {
+        setPhone(foundStudent.phone);
+      }
+      onSaveStudentProfile?.(foundStudent);
+      setStep(2);
+    } finally {
+      setProcessingStep1(false);
+    }
+  };
+
+  // STEP 2: Validate Contract Approval -> Advance to Step 3
+  const handleStep2Continue = () => {
+    setStepError(null);
+    if (!contractAccepted) {
+      setStepError(
+        isFr
+          ? 'Veuillez cocher la case d\'acceptation du contrat d\'achat pour continuer.'
+          : 'يرجى التأشير بالموافقة على شروط وعقد الشراء للمتابعة إلى لوحة الاقتناء.'
+      );
+      return;
+    }
+    setStep(3);
+  };
+
+  // STEP 3A: Free Book Direct Activation
+  const handleActivateFreeBook = () => {
+    const freeKey = `FAC-FREE-${Math.random().toString(36).substring(2, 8).toUpperCase()}`;
+    onSuccess?.('Gratuit', {}, freeKey);
+  };
+
+  // STEP 3B: Paid Book Order & Receipt Submission
   const handleSubmitOrder = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!receiptFile || !studentName.trim() || !studentEmail.trim()) {
-      alert(lang === 'fr' ? 'Veuillez remplir votre nom, email et joindre le reçu.' : 'يرجى إدخال الاسم، البريد الإلكتروني، وإرفاق صورة وصل الدفع.');
+    setStepError(null);
+
+    const finalName = (activeProfile?.fullName || fullName).trim();
+    const finalEmail = (activeProfile?.email || email).trim().toLowerCase();
+    const finalPhone = (phone || activeProfile?.phone || '').trim();
+    const finalCne = (activeProfile?.studentId || studentId).trim();
+
+    if (!receiptFile || !finalName || !finalEmail || !finalPhone) {
+      setStepError(
+        isFr
+          ? 'Veuillez vérifier votre numéro de téléphone et joindre la photo du reçu Cash Plus.'
+          : 'يرجى التأكد من رقم الهاتف وإرفاق صورة واضحة لوصل الأداء (Cash Plus).'
+      );
       return;
     }
 
     setUploading(true);
     try {
-      // 1. رفع صورة الوصل إلى Firebase Storage
+      // 1. Upload receipt image/PDF to Firebase Storage
       const storageRef = ref(storage, `receipts/${Date.now()}_${receiptFile.name}`);
       const uploadResult = await uploadBytes(storageRef, receiptFile);
       const receiptUrl = await getDownloadURL(uploadResult.ref);
 
-      // 2. محاولة إرسال إشعار بريدي عبر EmailJS
+      // 2. Optional EmailJS notification
       try {
-        const emailjsServiceId = (typeof process !== 'undefined' && process.env?.NEXT_PUBLIC_EMAILJS_SERVICE_ID) || (import.meta as any)?.env?.VITE_EMAILJS_SERVICE_ID || '';
-        const emailjsTemplateId = (typeof process !== 'undefined' && process.env?.NEXT_PUBLIC_EMAILJS_TEMPLATE_ID) || (import.meta as any)?.env?.VITE_EMAILJS_TEMPLATE_ID || '';
-        const emailjsPublicKey = (typeof process !== 'undefined' && process.env?.NEXT_PUBLIC_EMAILJS_PUBLIC_KEY) || (import.meta as any)?.env?.VITE_EMAILJS_PUBLIC_KEY || '';
+        const emailjsServiceId =
+          (typeof process !== 'undefined' && process.env?.NEXT_PUBLIC_EMAILJS_SERVICE_ID) ||
+          (import.meta as any)?.env?.VITE_EMAILJS_SERVICE_ID ||
+          '';
+        const emailjsTemplateId =
+          (typeof process !== 'undefined' && process.env?.NEXT_PUBLIC_EMAILJS_TEMPLATE_ID) ||
+          (import.meta as any)?.env?.VITE_EMAILJS_TEMPLATE_ID ||
+          '';
+        const emailjsPublicKey =
+          (typeof process !== 'undefined' && process.env?.NEXT_PUBLIC_EMAILJS_PUBLIC_KEY) ||
+          (import.meta as any)?.env?.VITE_EMAILJS_PUBLIC_KEY ||
+          '';
 
         if (emailjsServiceId && emailjsTemplateId && emailjsPublicKey) {
-          const templateParams = {
-            student_name: studentName,
-            student_email: studentEmail,
-            student_phone: studentPhone,
-            book_title: book?.title || 'Livre universitaire',
-            receipt_url: receiptUrl,
-          };
-
           await emailjs.send(
             emailjsServiceId,
             emailjsTemplateId,
-            templateParams,
+            {
+              student_name: finalName,
+              student_email: finalEmail,
+              student_phone: finalPhone,
+              book_title: book?.title || 'Livre universitaire',
+              receipt_url: receiptUrl,
+            },
             emailjsPublicKey
           );
         }
@@ -79,26 +507,32 @@ export const MoroccanCheckoutModal: React.FC<MoroccanCheckoutModalProps> = ({
         console.warn('EmailJS notice:', emailErr);
       }
 
-      // 3. توليد مفتاح ترخيص DRM رسمي للطالب
-      const generatedDrmKey = `FAC-2026-${Math.random().toString(36).substring(2, 7).toUpperCase()}-${Math.random().toString(36).substring(2, 7).toUpperCase()}`;
+      // 3. Generate DRM key (pending admin validation)
+      const generatedDrmKey = `FAC-2026-${Math.random()
+        .toString(36)
+        .substring(2, 7)
+        .toUpperCase()}-${Math.random().toString(36).substring(2, 7).toUpperCase()}`;
       setIssuedDrmKey(generatedDrmKey);
 
-      // 4. حفظ كود الـ DRM في Firestore (بحالة معلقة لحين تأكيد الوصل)
+      // 4. Create drm_keys record in Firestore
       await addDoc(collection(db, 'drm_keys'), {
         key: generatedDrmKey,
         bookId: book?.id || '',
         bookTitle: book?.title || '',
-        studentEmail: studentEmail.trim().toLowerCase(),
-        studentName: studentName.trim(),
-        studentPhone: studentPhone.trim(),
+        studentEmail: finalEmail,
+        studentName: finalName,
+        studentPhone: finalPhone,
+        studentId: finalCne,
+        contractAccepted: true,
+        contractAcceptedAt: new Date().toISOString(),
         deviceId: null,
         status: 'pending',
         createdAt: serverTimestamp(),
       });
 
-      // 5. حفظ الطلب في Firestore (paymentOrders) مع تقسيم المستحقات
-      const authorCut = Math.round(actualPrice * 0.80 * 100) / 100;
-      const platformCut = Math.round(actualPrice * 0.20 * 100) / 100;
+      // 5. Create paymentOrders record in Firestore (80% professor / 20% platform)
+      const authorCut = Math.round(actualPrice * 0.8 * 100) / 100;
+      const platformCut = Math.round(actualPrice * 0.2 * 100) / 100;
 
       await addDoc(collection(db, 'paymentOrders'), {
         bookId: book?.id || '',
@@ -107,231 +541,929 @@ export const MoroccanCheckoutModal: React.FC<MoroccanCheckoutModalProps> = ({
         bookPrice: actualPrice,
         authorPart: authorCut,
         platformPart: platformCut,
-        studentName: studentName.trim(),
-        studentEmail: studentEmail.trim().toLowerCase(),
-        studentPhone: studentPhone.trim(),
-        receiptUrl: receiptUrl,
+        studentName: finalName,
+        studentEmail: finalEmail,
+        studentPhone: finalPhone,
+        studentId: finalCne,
+        receiptUrl,
         drmKey: generatedDrmKey,
+        contractAccepted: true,
         status: 'en_attente',
         createdAt: serverTimestamp(),
       });
 
-      // 5.5. تسجيل بيانات الطالب في Firestore دون تفعيل المقتنيات قبل مراجعة الوصل
+      // 6. Sync student profile document cleanly without touching protected session fields
       try {
-        const cleanEmail = studentEmail.trim().toLowerCase();
-        const studentDocId = cleanEmail.replace(/[^a-z0-9]/g, '_');
-        await setDoc(doc(db, 'students', studentDocId), {
-          id: studentDocId,
-          fullName: studentName.trim(),
-          name: studentName.trim(),
-          email: cleanEmail,
-          phone: studentPhone.trim(),
-          status: 'active',
-          updatedAt: serverTimestamp(),
-          createdAt: serverTimestamp(),
-        }, { merge: true });
+        const studentDocId = finalEmail.replace(/[^a-z0-9]/g, '_');
+        await setDoc(
+          doc(db, 'students', studentDocId),
+          {
+            id: studentDocId,
+            fullName: finalName,
+            name: finalName,
+            studentId: finalCne,
+            email: finalEmail,
+            phone: finalPhone,
+            university: activeProfile?.university || `${currentUniv.nameFr} (${currentUniv.code})`,
+            faculty: activeProfile?.faculty || selectedFaculty,
+            pinCode: activeProfile?.pinCode || pinCode.trim() || '1234',
+            status: 'active',
+            updatedAt: serverTimestamp(),
+          },
+          { merge: true }
+        );
       } catch (stdErr) {
-        console.warn('Error auto-syncing student profile:', stdErr);
+        console.warn('Error syncing student doc:', stdErr);
       }
 
-      // 6. تجهيز رسالة الواتساب الموجهة إلى الإدارة (طلب الشراء دون ذكر المفتاح فيها)
-      const adminWhatsApp = (typeof process !== 'undefined' && process.env?.NEXT_PUBLIC_WHATSAPP_NUMBER) || (import.meta as any)?.env?.VITE_WHATSAPP_NUMBER || '212645987915';
-      const cleanPhone = adminWhatsApp.replace(/[^0-9]/g, '');
+      // 7. Build WhatsApp confirmation URL for Admin
+      const adminWhatsApp =
+        (typeof process !== 'undefined' && process.env?.NEXT_PUBLIC_WHATSAPP_NUMBER) ||
+        (import.meta as any)?.env?.VITE_WHATSAPP_NUMBER ||
+        '212645987915';
+      const cleanAdminPhone = adminWhatsApp.replace(/[^0-9]/g, '');
 
       const textMessage = encodeURIComponent(
         `مرحباً إدارة FAC en PDF 🎓\n` +
-        `أود تأكيد طلبي لاقتناء المطبوع الجامعي:\n` +
-        `📘 الكتاب: ${book?.title}\n` +
-        `👤 الاسم الكامل: ${studentName.trim()}\n` +
-        `📱 رقم هاتف الطالب: ${studentPhone.trim() || 'غير محدد'}\n` +
-        `📧 البريد الإلكتروني: ${studentEmail.trim()}\n` +
-        `💰 المبلغ المدفوع: ${actualPrice} درهم\n` +
-        `💳 طريقة الدفع: Cash Plus\n` +
-        `🧾 رابط صورة وصل Cash Plus:\n${receiptUrl}`
+          `أود تأكيد طلبي لاقتناء المطبوع الجامعي بعد تعبئة مطبوع الاشتراك والموافقة على عقد الشراء:\n` +
+          `📘 الكتاب: ${book?.title}\n` +
+          `👤 الاسم الكامل: ${finalName}\n` +
+          `🆔 رقم الطالب (CNE): ${finalCne}\n` +
+          `📱 الهاتف: ${finalPhone}\n` +
+          `📧 البريد الإلكتروني: ${finalEmail}\n` +
+          `💰 المبلغ المدفوع: ${actualPrice} درهم\n` +
+          `💳 طريقة الدفع: Cash Plus\n` +
+          `🧾 رابط صورة وصل Cash Plus:\n${receiptUrl}`
       );
+      const waLink = `https://api.whatsapp.com/send?phone=${cleanAdminPhone}&text=${textMessage}`;
+      setWhatsAppUrl(waLink);
 
       try {
-        window.open(`https://api.whatsapp.com/send?phone=${cleanPhone}&text=${textMessage}`, '_blank');
+        window.open(waLink, '_blank');
       } catch (waErr) {
-        console.warn('WhatsApp launch error:', waErr);
+        console.warn('WhatsApp popup notice:', waErr);
       }
 
-      // 7. محاولة إرسال إشعار بريدي عبر Resend
+      // 8. Resend email API notification
       try {
         await fetch('/api/send-email', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            studentName: studentName.trim(),
-            studentEmail: studentEmail.trim().toLowerCase(),
+            studentName: finalName,
+            studentEmail: finalEmail,
             bookTitle: book?.title,
-            receiptUrl: receiptUrl,
+            receiptUrl,
           }),
         });
       } catch (resendErr) {
         console.warn('Resend notice:', resendErr);
       }
 
-      // 8. تأكيد تسجيل الطلب وعرض شاشة المتابعة للطالب
       setSubmitted(true);
     } catch (error) {
       console.error('Error submitting order:', error);
-      alert(lang === 'fr' ? 'Une erreur est survenue lors de l\'envoi du reçu.' : 'حدث خطأ أثناء رفع الوصل، يرجى المحاولة مرة أخرى.');
+      setStepError(
+        isFr
+          ? 'Une erreur est survenue lors de l\'envoi du reçu. Veuillez réessayer.'
+          : 'حدث خطأ أثناء رفع الوصل، يرجى التأكد من اتصالك بالإنترنت والمحاولة مرة أخرى.'
+      );
     } finally {
       setUploading(false);
     }
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm dir-rtl">
-      <div className="bg-slate-900 border border-slate-700 w-full max-w-lg rounded-2xl p-6 text-right space-y-5 relative shadow-2xl text-white max-h-[92vh] overflow-y-auto">
-        <button
-          onClick={onClose}
-          className="absolute left-4 top-4 text-slate-400 hover:text-white p-1 rounded-lg transition-colors cursor-pointer"
-        >
-          <X className="w-5 h-5" />
-        </button>
-
-        {!submitted ? (
-          <>
-            <div>
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-400 text-xs font-semibold mb-2">
-                <CreditCard className="w-3.5 h-3.5" /> الدفع عبر Cash Plus
-              </span>
-              <h3 className="text-xl font-bold text-white">تأكيد طلب اقتناء المطبوع</h3>
-              <p className="text-xs text-slate-400 mt-1">
-                الكتاب: <strong className="text-slate-200">{book?.title}</strong> — السعر: <strong className="text-emerald-400">{actualPrice} درهم</strong>
-              </p>
-            </div>
-
-            {/* حساب الدفع الموحد: Cash Plus الحصري */}
-            <div className="bg-slate-800/80 border border-amber-500/40 rounded-xl p-4 text-xs text-slate-200 my-4 shadow-md">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-slate-200 font-bold flex items-center gap-2 text-xs">
-                  <CreditCard className="w-4 h-4 text-amber-400 shrink-0" />
-                  رقم حساب Cash Plus الرسمي:
-                </span>
-                <span className="font-mono font-black text-amber-400 text-sm dir-ltr tracking-wider select-all bg-amber-500/15 px-3 py-1.5 rounded-lg border border-amber-500/40 shadow-inner">
-                  835780030017922633209157
-                </span>
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-stone-950/85 backdrop-blur-md overflow-y-auto"
+      dir={isFr ? 'ltr' : 'rtl'}
+    >
+      <div className="bg-white border border-stone-200 w-full max-w-2xl rounded-3xl shadow-2xl overflow-hidden my-4 max-h-[94vh] flex flex-col animate-in fade-in zoom-in-95 duration-200">
+        {/* Top Header + Book Summary */}
+        <div className="bg-stone-950 text-white px-5 py-4 border-b border-stone-800 shrink-0">
+          <div className="flex items-center justify-between gap-3 mb-3">
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-xl bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-amber-400 shrink-0">
+                <BookOpen className="w-4 h-4" />
               </div>
-              <p className="text-[11px] text-slate-400 mt-2.5 border-t border-slate-700/60 pt-2 leading-relaxed">
-                يرجى أداء المبلغ عبر أي وكالة Cash Plus أو مباشرة عبر تطبيق Cash Plus على الهاتف، ثم إرفاق صورة الوصل أدناه.
-              </p>
-            </div>
-
-            {/* نموذج إدخال معلومات الطالب ورفع الوصل */}
-            <form onSubmit={handleSubmitOrder} className="space-y-4">
               <div>
-                <label className="block text-xs font-medium text-slate-300 mb-1">الاسم الكامل للطالب *</label>
-                <input
-                  type="text"
-                  required
-                  value={studentName}
-                  onChange={(e) => setStudentName(e.target.value)}
-                  placeholder="مثال: ذ. فلان الفلاني"
-                  className="w-full px-3 py-2 bg-slate-800 border border-slate-700 rounded-lg text-sm text-white focus:outline-none focus:border-emerald-500"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium text-slate-300 mb-1">البريد الإلكتروني الجامعي أو الشخصي *</label>
-                <input
-                  type="email"
-                  required
-                  value={studentEmail}
-                  onChange={(e) => setStudentEmail(e.target.value)}
-                  placeholder="student@uae.ac.ma أو example@gmail.com"
-                  className="w-full px-3 py-2 bg-slate-800 border border-slate-700 rounded-lg text-sm text-white focus:outline-none focus:border-emerald-500 text-left dir-ltr"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium text-slate-300 mb-1">رقم الهاتف (واتساب للتأكيد) *</label>
-                <input
-                  type="tel"
-                  required
-                  value={studentPhone}
-                  onChange={(e) => setStudentPhone(e.target.value)}
-                  placeholder="06XXXXXXXX"
-                  className="w-full px-3 py-2 bg-slate-800 border border-slate-700 rounded-lg text-sm text-white focus:outline-none focus:border-emerald-500 text-left dir-ltr"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium text-slate-300 mb-1">صورة وصل الدفع (Cash Plus) *</label>
-                <input
-                  type="file"
-                  accept="image/*,.pdf"
-                  required
-                  onChange={(e) => setReceiptFile(e.target.files?.[0] || null)}
-                  className="w-full text-xs text-slate-400 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-emerald-600 file:text-white hover:file:bg-emerald-500 cursor-pointer"
-                />
-                <p className="text-[11px] text-slate-400 mt-1">
-                  يرجى التقاط صورة واضحة لوصل العملية الورقي أو لقطة شاشة للتحويل عبر تطبيق Cash Plus.
+                <h3 className="text-sm sm:text-base font-black text-white">
+                  {isFr ? 'Acquisition Simplifiée du Cours' : 'مسار اقتناء الكتاب الجامعي'}
+                </h3>
+                <p className="text-[11px] text-stone-400">
+                  {isFr
+                    ? '3 étapes simples : Abonnement → Contrat → Paiement'
+                    : '3 خطوات سهلة ومباشرة: مطبوع الاشتراك ← عقد الشراء ← لوحة الاقتناء'}
                 </p>
               </div>
+            </div>
 
-              <button
-                type="submit"
-                disabled={uploading}
-                className="w-full py-3 bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-700 text-white rounded-xl text-sm font-bold transition-colors flex justify-center items-center gap-2 mt-4 cursor-pointer shadow-lg"
-              >
-                {uploading ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>جاري رفع الوصل وتوليد الترخيص...</span>
-                  </>
-                ) : (
-                  <>
-                    <Upload className="w-4 h-4" />
-                    <span>تأكيد الطلب وإرسال الوصل للإدارة</span>
-                  </>
+            <button
+              type="button"
+              onClick={onClose}
+              className="p-2 text-stone-400 hover:text-white hover:bg-stone-800 rounded-xl transition-colors cursor-pointer"
+              aria-label="Close"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+
+          {/* Selected Book Mini Card */}
+          <div className="p-2.5 rounded-2xl bg-stone-900/90 border border-stone-800 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <img
+                src={
+                  (book as any)?.coverImage ||
+                  generateDefaultCoverSvg(book.title, (book as any)?.author || '', (book as any)?.faculty || 'droit')
+                }
+                alt={book.title}
+                onError={(e) => {
+                  (e.currentTarget as HTMLImageElement).src = generateDefaultCoverSvg(
+                    book.title,
+                    (book as any)?.author || '',
+                    (book as any)?.faculty || 'droit'
+                  );
+                }}
+                className="w-10 h-13 object-cover rounded-lg border border-stone-700 shrink-0"
+              />
+              <div className="min-w-0">
+                <div className="text-xs sm:text-sm font-bold text-white truncate">{displayBookTitle}</div>
+                {(book as any)?.author && (
+                  <div className="text-[11px] text-stone-400 truncate">{(book as any).author}</div>
                 )}
-              </button>
-            </form>
-          </>
-        ) : (
-          /* شاشة النجاح: إشعار الطالب بأن طلبه وصور الوصل أرسلت للإدارة وهي قيد التحقق */
-          <div className="py-6 text-center space-y-4">
-            <div className="w-16 h-16 bg-amber-500/20 text-amber-400 rounded-full flex items-center justify-center mx-auto shadow-inner">
-              <CheckCircle2 className="w-10 h-10" />
+              </div>
             </div>
-            <h3 className="text-xl font-bold text-white">تم استلام طلبك وإرسال الوصل للإدارة بنجاح!</h3>
-            <p className="text-xs text-slate-300 leading-relaxed max-w-sm mx-auto">
-              تم إرسال صورة الوصل وتفاصيل العملية للإدارة. يقوم المشرف بمطابقة الوصل وتفعيل ترخيصك في أقرب وقت. ستصلك رسالة عبر الواتساب فور التفعيل.
-            </p>
 
-            {/* صندوق كود الطلب / مفتاح الترخيص المسجل */}
-            <div className="p-4 bg-slate-800/90 border border-amber-500/30 rounded-xl space-y-2 text-right">
-              <div className="flex items-center justify-between text-xs">
-                <span className="text-slate-400 flex items-center gap-1">
-                  <Key className="w-3.5 h-3.5 text-amber-400" />
-                  رمز طلب الترخيص:
+            <div className="shrink-0 text-center px-3 py-1.5 rounded-xl bg-amber-500/15 border border-amber-500/40">
+              {isActuallyFree ? (
+                <span className="text-xs font-black text-emerald-400">
+                  {isFr ? 'Gratuit' : 'مجاني'}
                 </span>
-                <span className="px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 text-[10px] font-bold border border-amber-500/30">
-                  قيد المراجعة والتحقق
+              ) : (
+                <div className="text-sm font-black text-amber-400 tabular-nums whitespace-nowrap">
+                  {actualPrice} <span className="text-[11px] font-bold">{isFr ? 'DH' : 'درهم'}</span>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* 3-Step Visual Progress Bar */}
+          {!submitted && (
+            <div className="grid grid-cols-3 gap-2 mt-3.5 pt-3 border-t border-stone-800/90 text-[11px] font-bold">
+              <div
+                className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-xl border transition-all ${
+                  step === 1
+                    ? 'bg-amber-500 text-stone-950 border-amber-400 shadow-sm'
+                    : 'bg-emerald-950/70 text-emerald-300 border-emerald-700/60'
+                }`}
+              >
+                <span className="w-4 h-4 rounded-full bg-stone-950/20 flex items-center justify-center text-[10px] font-black shrink-0">
+                  {step > 1 ? '✓' : '1'}
                 </span>
+                <span className="truncate">{isFr ? 'Abonnement' : 'مطبوع الاشتراك'}</span>
               </div>
-              <div className="p-3 bg-slate-950 rounded-lg text-center font-mono font-bold text-amber-300 text-sm tracking-widest select-all border border-slate-700/80 shadow-inner">
-                {issuedDrmKey}
+
+              <div
+                className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-xl border transition-all ${
+                  step === 2
+                    ? 'bg-amber-500 text-stone-950 border-amber-400 shadow-sm'
+                    : step > 2
+                    ? 'bg-emerald-950/70 text-emerald-300 border-emerald-700/60'
+                    : 'bg-stone-900 text-stone-500 border-stone-800'
+                }`}
+              >
+                <span className="w-4 h-4 rounded-full bg-stone-950/20 flex items-center justify-center text-[10px] font-black shrink-0">
+                  {step > 2 ? '✓' : '2'}
+                </span>
+                <span className="truncate">{isFr ? 'Contrat d\'achat' : 'عقد الشراء'}</span>
               </div>
-              <p className="text-[11px] text-slate-400 text-center">
-                احتفظ بهذا الرمز لتفعيله فور اعتماد الوصل من طرف الإدارة عبر فضاء الطالب أو داخل القارئ.
+
+              <div
+                className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-xl border transition-all ${
+                  step === 3
+                    ? 'bg-amber-500 text-stone-950 border-amber-400 shadow-sm'
+                    : 'bg-stone-900 text-stone-500 border-stone-800'
+                }`}
+              >
+                <span className="w-4 h-4 rounded-full bg-stone-950/20 flex items-center justify-center text-[10px] font-black shrink-0">
+                  3
+                </span>
+                <span className="truncate">{isFr ? 'Acquisition' : 'لوحة الاقتناء'}</span>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Scrollable Step Body */}
+        <div className="flex-1 overflow-y-auto p-5 sm:p-6 text-stone-900">
+          {stepError && (
+            <div className="mb-4 p-3.5 bg-rose-50 border border-rose-300 rounded-2xl flex items-start gap-2.5 text-rose-900 text-xs font-bold">
+              <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+              <span>{stepError}</span>
+            </div>
+          )}
+
+          {/* =========================================================
+              STEP 1: مطبوع الاشتراك (STUDENT SUBSCRIPTION FORM)
+             ========================================================= */}
+          {!submitted && step === 1 && (
+            <div className="space-y-4">
+              {alreadyRegistered ? (
+                <div className="p-3.5 bg-emerald-50 border border-emerald-200 rounded-2xl flex items-center gap-2.5 text-xs text-emerald-900 font-semibold">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                  <span>
+                    {isFr
+                      ? 'Vos informations étudiantes sont pré-remplies. Vérifiez votre numéro WhatsApp puis continuez vers le contrat.'
+                      : 'معطياتك مسجلة مسبقاً — يرجى التأكد من رقم الهاتف (واتساب) ثم الضغط على المتابعة إلى شروط وعقد الشراء.'}
+                  </span>
+                </div>
+              ) : (
+                <div className="flex items-center gap-2 p-1 bg-stone-100 rounded-2xl text-xs font-bold">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAuthMode('subscribe');
+                      setStepError(null);
+                    }}
+                    className={`flex-1 py-2.5 px-3 rounded-xl transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
+                      authMode === 'subscribe'
+                        ? 'bg-white text-stone-950 shadow-xs'
+                        : 'text-stone-500 hover:text-stone-900'
+                    }`}
+                  >
+                    <User className="w-3.5 h-3.5 text-amber-600" />
+                    <span>{isFr ? 'Formulaire d\'abonnement' : 'تعبئة مطبوع الاشتراك'}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAuthMode('login');
+                      setStepError(null);
+                    }}
+                    className={`flex-1 py-2.5 px-3 rounded-xl transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
+                      authMode === 'login'
+                        ? 'bg-white text-stone-950 shadow-xs'
+                        : 'text-stone-500 hover:text-stone-900'
+                    }`}
+                  >
+                    <LogIn className="w-3.5 h-3.5 text-emerald-600" />
+                    <span>{isFr ? 'J\'ai déjà un compte' : 'لدي حساب مسجل سابقاً'}</span>
+                  </button>
+                </div>
+              )}
+
+              {!alreadyRegistered && authMode === 'login' ? (
+                <form onSubmit={handleStep1QuickLogin} className="space-y-4 pt-1">
+                  <div className="p-3.5 bg-stone-50 border border-stone-200 rounded-2xl text-xs text-stone-600">
+                    {isFr
+                      ? 'Connectez-vous avec votre CNE/Massar ou e-mail et votre code secret (PIN) pour passer directement au contrat d\'achat.'
+                      : 'أدخل رقم مسار (أو البريد الإلكتروني) والقن السري المسجل سابقاً للمرور مباشرة إلى عقد الشراء.'}
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-stone-700 mb-1">
+                      {isFr ? 'CNE / Massar ou E-mail *' : 'رقم مسار (CNE) أو البريد الإلكتروني *'}
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={loginIdentifier}
+                      onChange={(e) => setLoginIdentifier(e.target.value)}
+                      placeholder="Ex: P134567890 أو student@gmail.com"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 text-xs focus:ring-2 focus:ring-amber-500 focus:outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-stone-700 mb-1">
+                      {isFr ? 'Code Secret (PIN) *' : 'القن السري (PIN) *'}
+                    </label>
+                    <div className="relative">
+                      <input
+                        type={showLoginPin ? 'text' : 'password'}
+                        required
+                        value={loginPin}
+                        onChange={(e) => setLoginPin(e.target.value)}
+                        placeholder="••••"
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 text-xs font-mono tracking-widest focus:ring-2 focus:ring-amber-500 focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowLoginPin(!showLoginPin)}
+                        className="absolute left-3 rtl:left-3 rtl:right-auto right-3 top-2.5 text-stone-400 hover:text-stone-700"
+                      >
+                        {showLoginPin ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      </button>
+                    </div>
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={processingStep1}
+                    className="w-full py-3 bg-emerald-600 hover:bg-emerald-500 disabled:bg-stone-300 text-white font-black text-xs sm:text-sm rounded-xl shadow-md transition-all cursor-pointer flex items-center justify-center gap-2"
+                  >
+                    {processingStep1 ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <>
+                        <span>
+                          {isFr
+                            ? 'Continuer vers les conditions & contrat d\'achat'
+                            : 'متابعة إلى شروط وعقد الشراء'}
+                        </span>
+                        {isFr ? <ArrowRight className="w-4 h-4" /> : <ArrowLeft className="w-4 h-4" />}
+                      </>
+                    )}
+                  </button>
+                </form>
+              ) : (
+                <form onSubmit={handleStep1SubscribeSubmit} className="space-y-3.5">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                      <label className="block text-xs font-bold text-stone-700 mb-1">
+                        {isFr ? 'Nom et Prénom de l\'Étudiant *' : 'الاسم الكامل للطالب *'}
+                      </label>
+                      <div className="relative">
+                        <User className="w-4 h-4 text-stone-400 absolute right-3 rtl:right-3 ltr:left-3 ltr:right-auto top-2.5 pointer-events-none" />
+                        <input
+                          type="text"
+                          required
+                          value={fullName}
+                          onChange={(e) => setFullName(e.target.value)}
+                          placeholder={isFr ? 'Ex: Mohamed El Amrani' : 'مثال: محمد العمراني'}
+                          className="w-full pr-9 pl-3 ltr:pl-9 ltr:pr-3 py-2.5 rounded-xl border border-stone-300 text-xs focus:ring-2 focus:ring-amber-500 focus:outline-none"
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-bold text-stone-700 mb-1">
+                        {isFr ? 'Code Massar / CNE *' : 'رقم مسار أو رقم بطاقة الطالب (CNE) *'}
+                      </label>
+                      <div className="relative">
+                        <Award className="w-4 h-4 text-stone-400 absolute right-3 rtl:right-3 ltr:left-3 ltr:right-auto top-2.5 pointer-events-none" />
+                        <input
+                          type="text"
+                          required
+                          value={studentId}
+                          onChange={(e) => setStudentId(e.target.value)}
+                          placeholder="Ex: P134567890"
+                          className="w-full pr-9 pl-3 ltr:pl-9 ltr:pr-3 py-2.5 rounded-xl border border-stone-300 text-xs uppercase font-mono focus:ring-2 focus:ring-amber-500 focus:outline-none"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                      <label className="block text-xs font-bold text-stone-700 mb-1">
+                        {isFr ? 'Adresse E-mail *' : 'البريد الإلكتروني *'}
+                      </label>
+                      <div className="relative">
+                        <Mail className="w-4 h-4 text-stone-400 absolute right-3 rtl:right-3 ltr:left-3 ltr:right-auto top-2.5 pointer-events-none" />
+                        <input
+                          type="email"
+                          required
+                          value={email}
+                          onChange={(e) => setEmail(e.target.value)}
+                          placeholder="student@gmail.com"
+                          dir="ltr"
+                          className="w-full pr-9 pl-3 ltr:pl-9 ltr:pr-3 py-2.5 rounded-xl border border-stone-300 text-xs text-left focus:ring-2 focus:ring-amber-500 focus:outline-none"
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-bold text-stone-700 mb-1">
+                        {isFr ? 'Téléphone (WhatsApp) *' : 'رقم الهاتف (واتساب للتفعيل) *'}
+                      </label>
+                      <div className="relative">
+                        <Phone className="w-4 h-4 text-stone-400 absolute right-3 rtl:right-3 ltr:left-3 ltr:right-auto top-2.5 pointer-events-none" />
+                        <input
+                          type="tel"
+                          required
+                          value={phone}
+                          onChange={(e) => setPhone(e.target.value)}
+                          placeholder="06XXXXXXXX"
+                          dir="ltr"
+                          className="w-full pr-9 pl-3 ltr:pl-9 ltr:pr-3 py-2.5 rounded-xl border border-stone-300 text-xs font-mono text-left focus:ring-2 focus:ring-amber-500 focus:outline-none"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                      <label className="block text-xs font-bold text-stone-700 mb-1">
+                        {isFr ? 'Université' : 'الجامعة'}
+                      </label>
+                      <select
+                        value={selectedUnivCode}
+                        onChange={(e) => handleUniversityChange(e.target.value)}
+                        className="w-full px-3 py-2.5 rounded-xl border border-stone-300 bg-white text-xs font-semibold focus:ring-2 focus:ring-amber-500 focus:outline-none"
+                      >
+                        {UNIVERSITIES_DATABASE.map((u) => (
+                          <option key={u.code} value={u.code}>
+                            {isFr ? `${u.nameFr} (${u.code})` : `${u.nameAr || u.nameFr} (${u.code})`}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-bold text-stone-700 mb-1">
+                        {isFr ? 'Faculté / Établissement' : 'الكلية / المؤسسة'}
+                      </label>
+                      <select
+                        value={selectedFaculty}
+                        onChange={(e) => setSelectedFaculty(e.target.value)}
+                        className="w-full px-3 py-2.5 rounded-xl border border-stone-300 bg-white text-xs font-semibold focus:ring-2 focus:ring-amber-500 focus:outline-none"
+                      >
+                        {currentUniv.faculties.map((f, idx) => (
+                          <option key={idx} value={f}>
+                            {f}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+
+                  {/* PIN creation for accessing Student Profile later (shown only if not already logged in) */}
+                  {!alreadyRegistered && (
+                    <div className="p-3.5 bg-amber-50/80 border border-amber-200 rounded-2xl space-y-2">
+                      <div className="flex items-center justify-between">
+                        <label className="text-xs font-bold text-amber-950 flex items-center gap-1.5">
+                          <KeyRound className="w-4 h-4 text-amber-600" />
+                          <span>
+                            {isFr
+                              ? 'Choisissez un Code Secret (PIN) pour votre Profil Étudiant *'
+                              : 'اختر قناً سرياً (PIN) للدخول لاحقاً إلى بروفايل الطالب *'}
+                          </span>
+                        </label>
+                      </div>
+                      <div className="relative">
+                        <input
+                          type={showPin ? 'text' : 'password'}
+                          required
+                          value={pinCode}
+                          onChange={(e) => setPinCode(e.target.value)}
+                          placeholder={isFr ? 'Au moins 4 chiffres ou lettres (ex: 1234)' : '4 أرقام أو حروف على الأقل (مثال: 2026)'}
+                          className="w-full px-3.5 py-2.5 rounded-xl border border-amber-300 bg-white text-xs font-mono tracking-widest focus:ring-2 focus:ring-amber-500 focus:outline-none"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowPin(!showPin)}
+                          className="absolute left-3 rtl:left-3 rtl:right-auto ltr:right-3 ltr:left-auto top-2.5 text-stone-500 hover:text-stone-800 cursor-pointer"
+                        >
+                          {showPin ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                        </button>
+                      </div>
+                      <p className="text-[11px] text-amber-900/80">
+                        {isFr
+                          ? 'Retenez ce code : il vous permettra d\'ouvrir votre Profil Étudiant et de lire votre livre dès son activation.'
+                          : 'احتفظ بهذا القن السري؛ فبه ستدخل إلى "بروفايل الطالب" لمطالعة الكتاب فور تفعيله.'}
+                      </p>
+                    </div>
+                  )}
+
+                  <div className="pt-2">
+                    <button
+                      type="submit"
+                      disabled={processingStep1}
+                      className="w-full py-3.5 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 disabled:opacity-60 text-stone-950 font-black text-xs sm:text-sm rounded-xl shadow-md transition-all cursor-pointer flex items-center justify-center gap-2"
+                    >
+                      {processingStep1 ? (
+                        <>
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                          <span>{isFr ? 'Enregistrement...' : 'جاري حفظ مطبوع الاشتراك...'}</span>
+                        </>
+                      ) : (
+                        <>
+                          <span>
+                            {isFr
+                              ? 'Valider et passer au contrat d\'achat'
+                              : 'تأكيد مطبوع الاشتراك والانتقال إلى شروط وعقد الشراء'}
+                          </span>
+                          {isFr ? <ArrowRight className="w-4 h-4" /> : <ArrowLeft className="w-4 h-4" />}
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </form>
+              )}
+            </div>
+          )}
+
+          {/* =========================================================
+              STEP 2: الموافقة على شروط وعقد الشراء (PURCHASE CONTRACT)
+             ========================================================= */}
+          {!submitted && step === 2 && (
+            <div className="space-y-4 animate-in fade-in duration-150">
+              <div className="p-3.5 bg-amber-50 border border-amber-200 rounded-2xl flex items-start gap-3">
+                <FileText className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
+                <div className="text-xs">
+                  <h4 className="font-black text-stone-900 text-sm">
+                    {isFr
+                      ? 'Contrat & Conditions d\'Acquisition de Licence Numérique'
+                      : 'عقد وشروط اقتناء المطبوع الجامعي الرقمي'}
+                  </h4>
+                  <p className="text-stone-600 mt-0.5">
+                    {isFr
+                      ? `Souscripteur : ${activeProfile?.fullName || fullName} (${activeProfile?.studentId || studentId})`
+                      : `الطالب المشترك: ${activeProfile?.fullName || fullName} — رقم الطالب: ${activeProfile?.studentId || studentId}`}
+                  </p>
+                </div>
+              </div>
+
+              {/* Scrollable Contract Clauses */}
+              <div className="p-4 bg-stone-50 border border-stone-200 rounded-2xl max-h-60 overflow-y-auto space-y-3 text-xs text-stone-700 leading-relaxed">
+                <div className="p-3 bg-white rounded-xl border border-stone-200/80">
+                  <div className="font-bold text-stone-900 mb-1">
+                    {isFr
+                      ? 'Article 1 — Licence de Lecture In-App Personnelle (DRM)'
+                      : 'البند 1 — طبيعة رخصة القراءة الرقمية المحمية (DRM)'}
+                  </div>
+                  <p>
+                    {isFr
+                      ? 'L\'achat de cet ouvrage confère à l\'étudiant une licence nominative strictement personnelle pour une lecture sécurisée à l\'intérieur de l\'application FAC en PDF. Le téléchargement de fichier PDF brut, l\'impression et la capture d\'écran sont techniquement et légalement interdits.'
+                      : 'يمنح اقتناء هذا الكتاب للطالب ترخيصاً اسمياً وفردياً غير قابل للتفويت للمطالعة الآمنة داخل القارئ المشفر لمنصة FAC en PDF حصراً، مع منع التحميل الخام أو الطباعة أو تصوير الشاشة حفاظاً على حقوق المؤلف.'}
+                  </p>
+                </div>
+
+                <div className="p-3 bg-white rounded-xl border border-stone-200/80">
+                  <div className="font-bold text-stone-900 mb-1">
+                    {isFr
+                      ? 'Article 2 — Session Unique & Interdiction de Partage'
+                      : 'البند 2 — الجلسة الفردية ومنع تقاسم الحساب'}
+                  </div>
+                  <p>
+                    {isFr
+                      ? 'Le compte étudiant est limité à une seule session active à la fois avec plafond mensuel de changement d\'appareil. Tout partage d\'identifiants entraîne la déconnexion automatique ou la suspension de la licence.'
+                      : 'يُفتح حساب الطالب في جلسة نشطة واحدة فقط مع سقف محدد لتغيير الجهاز. يُمنع تداول القن السري أو تقاسم الحساب مع الغير تفادياً لتعليق الرخصة.'}
+                  </p>
+                </div>
+
+                <div className="p-3 bg-white rounded-xl border border-stone-200/80">
+                  <div className="font-bold text-stone-900 mb-1">
+                    {isFr
+                      ? 'Article 3 — Modalités de Règlement & Activation'
+                      : 'البند 3 — مسطرة الأداء وتفعيل الكتاب في بروفايل الطالب'}
+                  </div>
+                  <p>
+                    {isFr
+                      ? `Le règlement du tarif étudiant (${isActuallyFree ? '0 DH' : `${actualPrice} DH`}) s'effectue sur le compte officiel Cash Plus de la plateforme avec dépôt de la photo du reçu à l'étape suivante. L'ouvrage est débloqué dans votre "Profil Étudiant" dès validation du reçu par l'administration.`
+                      : `يُؤدّى واجب الاقتناء التفضيلي (${isActuallyFree ? 'مجاني' : `${actualPrice} درهم`}) عبر حساب Cash Plus الرسمي للمنصة مع إرفاق صورة الوصل الواضحة في لوحة الاقتناء الموالية، ويُفعَّل الكتاب مباشرة في "بروفايل الطالب" فور التحقق من الوصل.`}
+                  </p>
+                </div>
+
+                <div className="p-3 bg-white rounded-xl border border-stone-200/80">
+                  <div className="font-bold text-stone-900 mb-1">
+                    {isFr
+                      ? 'Article 4 — Protection des Données Personnelles (Loi 09-08 CNDP)'
+                      : 'البند 4 — حماية المعطيات الشخصية (القانون رقم 09-08 CNDP)'}
+                  </div>
+                  <p>
+                    {isFr
+                      ? 'Vos informations académiques et personnelles sont protégées et utilisées exclusivement pour la gestion de votre licence nominative et l\'accès à votre Profil Étudiant.'
+                      : 'تُحفظ بيانات الطالب المصرح بها في مطبوع الاشتراك بسرية تامة طبقاً للقانون 09-08، وتُستعمل حصراً لتوثيق الرخصة الاسمية وتمكين الطالب من الولوج لمقرراته.'}
+                  </p>
+                </div>
+              </div>
+
+              {/* Explicit Approval Checkbox */}
+              <label
+                className={`flex items-start gap-3 p-4 rounded-2xl border-2 transition-all cursor-pointer select-none ${
+                  contractAccepted
+                    ? 'bg-emerald-50/90 border-emerald-500'
+                    : 'bg-white border-stone-300 hover:border-amber-400'
+                }`}
+              >
+                <input
+                  type="checkbox"
+                  checked={contractAccepted}
+                  onChange={(e) => {
+                    setContractAccepted(e.target.checked);
+                    if (e.target.checked) setStepError(null);
+                  }}
+                  className="mt-0.5 w-5 h-5 rounded text-emerald-600 focus:ring-emerald-500 border-stone-300 cursor-pointer"
+                />
+                <div className="text-xs leading-relaxed">
+                  <span className="font-black text-stone-900 block">
+                    {isFr
+                      ? 'J\'ai lu et j\'accepte les conditions générales et le contrat d\'achat de l\'ouvrage.'
+                      : 'أقرّ بأنني قرأت شروط وعقد شراء الكتاب وأوافق عليها بالكامل.'}
+                  </span>
+                  <span className="text-[11px] text-stone-500">
+                    {isFr
+                      ? 'Cochez cette case pour accéder immédiatement au tableau d\'acquisition.'
+                      : 'قم بالتأشير على هذه الخانة للانتقال مباشرة إلى لوحة الاقتناء.'}
+                  </span>
+                </div>
+              </label>
+
+              {/* Step 2 Navigation Buttons */}
+              <div className="flex items-center justify-between gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStepError(null);
+                    setStep(1);
+                  }}
+                  className="px-4 py-3 bg-stone-100 hover:bg-stone-200 text-stone-700 font-bold text-xs rounded-xl transition-colors cursor-pointer flex items-center gap-1.5"
+                >
+                  {isFr ? <ArrowLeft className="w-4 h-4" /> : <ArrowRight className="w-4 h-4" />}
+                  <span>{isFr ? 'Retour' : 'رجوع للمطبوع'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleStep2Continue}
+                  className={`flex-1 py-3.5 px-5 font-black text-xs sm:text-sm rounded-xl shadow-md transition-all cursor-pointer flex items-center justify-center gap-2 ${
+                    contractAccepted
+                      ? 'bg-gradient-to-r from-emerald-600 to-emerald-500 hover:from-emerald-500 hover:to-emerald-400 text-white'
+                      : 'bg-stone-200 text-stone-500'
+                  }`}
+                >
+                  <ShieldCheck className="w-4 h-4" />
+                  <span>
+                    {isFr
+                      ? 'J\'accepte · Accéder au Tableau d\'Acquisition'
+                      : 'أوافق وأنتقل إلى لوحة الاقتناء'}
+                  </span>
+                  {isFr ? <ArrowRight className="w-4 h-4" /> : <ArrowLeft className="w-4 h-4" />}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* =========================================================
+              STEP 3: لوحة الاقتناء (ACQUISITION & PAYMENT BOARD)
+             ========================================================= */}
+          {!submitted && step === 3 && (
+            <div className="space-y-4 animate-in fade-in duration-150">
+              {isActuallyFree ? (
+                <div className="p-6 bg-emerald-50 border border-emerald-200 rounded-2xl text-center space-y-4">
+                  <div className="w-12 h-12 rounded-full bg-emerald-500/20 text-emerald-700 flex items-center justify-center mx-auto">
+                    <Sparkles className="w-6 h-6" />
+                  </div>
+                  <h4 className="text-base font-black text-stone-900">
+                    {isFr ? 'Polycopié Gratuit Prêt à l\'Activation' : 'هذا المطبوع مجاني وجاهز للتفعيل الفوري'}
+                  </h4>
+                  <p className="text-xs text-stone-600 max-w-md mx-auto">
+                    {isFr
+                      ? 'Votre abonnement et votre contrat ont été validés. Cliquez ci-dessous pour ouvrir immédiatement le cours.'
+                      : 'تم تسجيل اشتراكك وموافقتك على العقد بنجاح. اضغط أدناه لفتح الكتاب فوراً داخل القارئ الآمن.'}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={handleActivateFreeBook}
+                    className="w-full py-3.5 bg-emerald-600 hover:bg-emerald-500 text-white font-black text-sm rounded-xl shadow-md transition-colors cursor-pointer"
+                  >
+                    {isFr ? 'Activer et Lire Maintenant' : 'تفعيل الكتاب المجاني وبدء القراءة'}
+                  </button>
+                </div>
+              ) : (
+                <form onSubmit={handleSubmitOrder} className="space-y-4">
+                  {/* Official Cash Plus Payment Box */}
+                  <div className="p-4 bg-stone-950 text-white rounded-2xl border border-amber-500/40 shadow-md space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-500/20 text-amber-300 text-[11px] font-bold">
+                        <CreditCard className="w-3.5 h-3.5" />
+                        {isFr ? 'Paiement Officiel Cash Plus' : 'الأداء المعتمد عبر Cash Plus'}
+                      </span>
+                      <span className="text-xs font-black text-emerald-400">
+                        {isFr ? `Montant : ${actualPrice} DH` : `المبلغ المطلوب: ${actualPrice} درهم`}
+                      </span>
+                    </div>
+
+                    <div className="p-3 bg-stone-900 rounded-xl border border-amber-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                      <div>
+                        <div className="text-[11px] text-stone-400 mb-0.5">
+                          {isFr ? 'N° de Compte Cash Plus Officiel :' : 'رقم حساب Cash Plus الرسمي للمنصة:'}
+                        </div>
+                        <div
+                          dir="ltr"
+                          className="font-mono font-black text-amber-400 text-sm sm:text-base tracking-wider select-all"
+                        >
+                          {CASH_PLUS_ACCOUNT}
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={handleCopyCashPlus}
+                        className="px-3 py-2 bg-amber-500 hover:bg-amber-400 text-stone-950 font-black text-xs rounded-xl transition-colors cursor-pointer flex items-center justify-center gap-1.5 shrink-0"
+                      >
+                        {copiedAccount ? (
+                          <>
+                            <Check className="w-3.5 h-3.5" />
+                            <span>{isFr ? 'Copié !' : 'تم النسخ!'}</span>
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="w-3.5 h-3.5" />
+                            <span>{isFr ? 'Copier le N°' : 'نسخ الرقم'}</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+
+                    <p className="text-[11px] text-stone-300 leading-relaxed">
+                      {isFr
+                        ? `Réglez ${actualPrice} DH dans n'importe quelle agence Cash Plus ou via l'application mobile Cash Plus, puis joignez la photo claire du reçu ci-dessous.`
+                        : `قم بأداء مبلغ ${actualPrice} درهم في أي وكالة Cash Plus أو عبر تطبيق Cash Plus على الهاتف، ثم أرفق صورة الوصل أدناه ليتم تفعيل الكتاب في بروفايلك.`}
+                    </p>
+                  </div>
+
+                  {/* Pre-filled Subscriber Summary Badge (Zero duplicate typing!) */}
+                  <div className="p-3.5 bg-stone-50 border border-stone-200 rounded-2xl flex items-center justify-between gap-3 text-xs">
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="font-bold text-stone-900 truncate">
+                        {activeProfile?.fullName || fullName} ({activeProfile?.studentId || studentId})
+                      </div>
+                      <div className="text-[11px] text-stone-500 truncate" dir="ltr">
+                        {activeProfile?.email || email} {phone ? `· ${phone}` : ''}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setStep(1)}
+                      className="text-[11px] font-bold text-amber-700 hover:text-amber-900 underline shrink-0 cursor-pointer"
+                    >
+                      {isFr ? 'Modifier' : 'تعديل'}
+                    </button>
+                  </div>
+
+                  {/* If returning logged-in student had no phone stored yet, ask ONLY for phone */}
+                  {!phone.trim() && (
+                    <div>
+                      <label className="block text-xs font-bold text-stone-700 mb-1">
+                        {isFr ? 'Numéro WhatsApp pour confirmation *' : 'رقم الهاتف (واتساب لإشعارك بالتفعيل) *'}
+                      </label>
+                      <input
+                        type="tel"
+                        required
+                        value={phone}
+                        onChange={(e) => setPhone(e.target.value)}
+                        placeholder="06XXXXXXXX"
+                        dir="ltr"
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 text-xs font-mono text-left focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                      />
+                    </div>
+                  )}
+
+                  {/* Receipt Image Upload Box */}
+                  <div className="p-4 bg-emerald-50/50 border-2 border-dashed border-emerald-400/70 rounded-2xl space-y-2">
+                    <label className="block text-xs font-black text-stone-900">
+                      {isFr
+                        ? 'Joindre la photo du reçu de paiement (Cash Plus) *'
+                        : 'إرفاق صورة وصل الأداء (Cash Plus) *'}
+                    </label>
+                    <input
+                      type="file"
+                      accept="image/*,.pdf"
+                      required
+                      onChange={(e) => {
+                        setReceiptFile(e.target.files?.[0] || null);
+                        setStepError(null);
+                      }}
+                      className="w-full text-xs text-stone-600 file:mr-3 file:ml-3 file:py-2.5 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-black file:bg-emerald-600 file:text-white hover:file:bg-emerald-500 cursor-pointer"
+                    />
+                    {receiptFile ? (
+                      <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-700 pt-1">
+                        <CheckCircle2 className="w-4 h-4 shrink-0" />
+                        <span className="truncate">{receiptFile.name}</span>
+                      </div>
+                    ) : (
+                      <p className="text-[11px] text-stone-500">
+                        {isFr
+                          ? 'Photo nette du reçu papier ou capture d\'écran du transfert Cash Plus.'
+                          : 'التقط صورة واضحة لوصل الوكالة الورقي أو لقطة شاشة لتحويل تطبيق Cash Plus.'}
+                      </p>
+                    )}
+                  </div>
+
+                  {/* Step 3 Action Buttons */}
+                  <div className="flex items-center justify-between gap-3 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setStepError(null);
+                        setStep(2);
+                      }}
+                      className="px-4 py-3 bg-stone-100 hover:bg-stone-200 text-stone-700 font-bold text-xs rounded-xl transition-colors cursor-pointer flex items-center gap-1.5"
+                    >
+                      {isFr ? <ArrowLeft className="w-4 h-4" /> : <ArrowRight className="w-4 h-4" />}
+                      <span>{isFr ? 'Contrat' : 'رجوع للعقد'}</span>
+                    </button>
+
+                    <button
+                      type="submit"
+                      disabled={uploading}
+                      className="flex-1 py-3.5 px-5 bg-emerald-600 hover:bg-emerald-500 disabled:bg-stone-400 text-white rounded-xl text-xs sm:text-sm font-black transition-colors flex justify-center items-center gap-2 cursor-pointer shadow-lg"
+                    >
+                      {uploading ? (
+                        <>
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                          <span>{isFr ? 'Envoi du reçu en cours...' : 'جاري رفع الوصل وتسجيل الاقتناء...'}</span>
+                        </>
+                      ) : (
+                        <>
+                          <Upload className="w-4 h-4" />
+                          <span>
+                            {isFr
+                              ? 'Confirmer l\'Acquisition & Envoyer le Reçu'
+                              : 'تأكيد الاقتناء وإرسال الوصل للإدارة'}
+                          </span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </form>
+              )}
+            </div>
+          )}
+
+          {/* =========================================================
+              SUCCESS SCREEN AFTER RECEIPT SUBMISSION
+             ========================================================= */}
+          {submitted && (
+            <div className="py-4 text-center space-y-4 animate-in fade-in">
+              <div className="w-16 h-16 bg-emerald-500/15 text-emerald-600 rounded-full flex items-center justify-center mx-auto border border-emerald-500/30">
+                <CheckCircle2 className="w-9 h-9" />
+              </div>
+
+              <h3 className="text-lg sm:text-xl font-black text-stone-900">
+                {isFr
+                  ? 'Demande d\'acquisition enregistrée avec succès !'
+                  : 'تم استلام طلب الاقتناء وإرسال الوصل للإدارة بنجاح!'}
+              </h3>
+
+              <p className="text-xs text-stone-600 leading-relaxed max-w-md mx-auto">
+                {isFr
+                  ? 'Votre reçu est en cours de vérification par l\'administration. Dès validation, votre livre sera automatiquement débloqué dans votre "Profil Étudiant".'
+                  : 'تقوم الإدارة بمطابقة الوصل وتفعيل الكتاب مباشرة في حسابك. فور التفعيل ستجد الكتاب مفتوحاً وجاهزاً للقراءة داخل "بروفايل الطالب".'}
               </p>
-            </div>
 
-            <div className="flex flex-col gap-2 pt-2">
+              <div className="p-4 bg-stone-50 border border-amber-300 rounded-2xl space-y-2 text-right">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="text-stone-600 font-bold flex items-center gap-1">
+                    <Key className="w-3.5 h-3.5 text-amber-600" />
+                    {isFr ? 'Référence de votre licence :' : 'مرجع طلب الترخيص:'}
+                  </span>
+                  <span className="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[10px] font-bold border border-amber-300">
+                    {isFr ? 'En cours de validation' : 'قيد التفعيل من الإدارة'}
+                  </span>
+                </div>
+                <div
+                  dir="ltr"
+                  className="p-2.5 bg-white rounded-xl text-center font-mono font-black text-stone-900 text-sm tracking-widest select-all border border-stone-200"
+                >
+                  {issuedDrmKey}
+                </div>
+              </div>
+
+              <div className="flex flex-col sm:flex-row gap-2.5 pt-2">
+                {whatsAppUrl && (
+                  <a
+                    href={whatsAppUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex-1 py-3 px-4 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black rounded-xl transition-all flex items-center justify-center gap-2 shadow-sm"
+                  >
+                    <MessageCircle className="w-4 h-4" />
+                    <span>
+                      {isFr ? 'Confirmer sur WhatsApp' : 'إرسال تأكيد الوصل عبر واتساب'}
+                    </span>
+                  </a>
+                )}
+
+                {onGoToLibrary && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onGoToLibrary();
+                    }}
+                    className="flex-1 py-3 px-4 bg-stone-950 hover:bg-stone-800 text-white text-xs font-black rounded-xl transition-all cursor-pointer flex items-center justify-center gap-2"
+                  >
+                    <User className="w-4 h-4 text-amber-400" />
+                    <span>{isFr ? 'Aller à mon Profil Étudiant' : 'الذهاب إلى بروفايل الطالب'}</span>
+                  </button>
+                )}
+              </div>
+
               <button
                 type="button"
                 onClick={onClose}
-                className="w-full py-3 bg-stone-800 hover:bg-stone-700 text-stone-200 text-xs font-bold rounded-xl transition-all cursor-pointer"
+                className="text-xs font-bold text-stone-500 hover:text-stone-800 underline cursor-pointer pt-1"
               >
-                إغلاق والعودة
+                {isFr ? 'Fermer cette fenêtre' : 'إغلاق والعودة للمعرض'}
               </button>
             </div>
-          </div>
-        )}
+          )}
+        </div>
       </div>
     </div>
   );

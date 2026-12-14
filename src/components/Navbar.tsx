@@ -112,18 +112,6 @@ export const Navbar: React.FC<NavbarProps> = ({
           )}
 
           <button
-            onClick={() => onSelectTab('library')}
-            className={`px-3 py-1.5 rounded-xl transition-all cursor-pointer flex items-center gap-1.5 ${
-              currentTab === 'library'
-                ? 'bg-stone-800 text-white font-bold border border-amber-500/40 shadow-xs'
-                : 'hover:text-white hover:bg-stone-900 border border-transparent'
-            }`}
-          >
-            <Lock className="w-3.5 h-3.5 text-emerald-400" />
-            <span>{lang === 'fr' ? 'Profil Étudiant' : 'بروفايل الطالب'}</span>
-          </button>
-
-          <button
             onClick={() => onSelectTab('drm-info')}
             className={`px-3 py-1.5 rounded-xl transition-all cursor-pointer flex items-center gap-1.5 ${
               currentTab === 'drm-info'
@@ -160,19 +148,21 @@ export const Navbar: React.FC<NavbarProps> = ({
           )}
         </nav>
 
-        {/* Zone 3: Restyled Action Buttons (Student Auth + Professor Authentication + Lang + GORGEOUS ADMIN BUTTON) */}
+        {/* Zone 3: Restyled Action Buttons (Single Student Profile + Professor Authentication + Lang + GORGEOUS ADMIN BUTTON) */}
         <div className="flex items-center gap-2 sm:gap-3">
-          {/* Student Auth Button */}
-          {onOpenStudentAuth && (
-            <button
-              onClick={onOpenStudentAuth}
-              className="flex items-center gap-1.5 text-xs font-bold text-stone-950 bg-amber-500 hover:bg-amber-400 border border-amber-400 px-3 py-2 rounded-xl transition-all cursor-pointer shadow-sm"
-              title="دخول أو تسجيل حساب الطالب / Connexion ou Inscription Étudiant"
-            >
-              <User className="w-3.5 h-3.5 text-stone-950" />
-              <span>{lang === 'fr' ? 'Espace Étudiant' : 'تسجيل / دخول طالب'}</span>
-            </button>
-          )}
+          {/* Unified Single Student Profile Button (Visible on Mobile & Desktop) */}
+          <button
+            onClick={() => onSelectTab('library')}
+            className={`flex items-center gap-1.5 text-xs font-bold px-3 py-2 rounded-xl transition-all cursor-pointer shadow-sm ${
+              currentTab === 'library'
+                ? 'text-stone-950 bg-emerald-400 border border-emerald-300 ring-2 ring-emerald-400/30'
+                : 'text-emerald-200 hover:text-white bg-emerald-950/70 hover:bg-emerald-900/80 border border-emerald-500/50'
+            }`}
+            title={lang === 'fr' ? 'Accéder à mon Profil Étudiant & mes livres acquis' : 'الدخول إلى بروفايل الطالب ومقرراتي المقتناة'}
+          >
+            <User className={`w-3.5 h-3.5 ${currentTab === 'library' ? 'text-stone-950' : 'text-emerald-400'}`} />
+            <span>{lang === 'fr' ? 'Profil Étudiant' : 'بروفايل الطالب'}</span>
+          </button>
 
           {/* Professor Portal Access (Gated with Institutional Email Auth) */}
           {onOpenProfessorPortal && (

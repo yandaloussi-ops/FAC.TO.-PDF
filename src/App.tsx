@@ -65,6 +65,8 @@ import {
   saveStoredPaymentOrders,
   isStudentRegistered,
   PLATFORM_GMAIL,
+  clearLocalSession,
+  getLocalSessionId,
 } from './utils/storage';
 import {
   Book,
@@ -277,6 +279,42 @@ export default function App() {
     document.documentElement.lang = lang;
   }, [lang]);
 
+  // Real-time Single Active Session Enforcement (No Concurrent Logins)
+  useEffect(() => {
+    if (!student || !isStudentRegistered(student)) return;
+    const cleanEmail = (student.email || '').trim().toLowerCase();
+    const docIds = Array.from(new Set([
+      student.id,
+      cleanEmail ? cleanEmail.replace(/[^a-z0-9]/g, '_') : null
+    ])).filter(Boolean) as string[];
+
+    const unsubs = docIds.map((docId) => {
+      const studentRef = doc(db, 'students', docId);
+      return onSnapshot(studentRef, (snap) => {
+        if (snap.exists()) {
+          const data = snap.data();
+          const serverSessionId = data.activeSessionId;
+          const localSessionId = getLocalSessionId();
+
+          if (serverSessionId && localSessionId && serverSessionId !== localSessionId) {
+            setSelectedBookForReader(null);
+            clearLocalSession();
+            setStudent(initialStudentProfile);
+            alert(
+              lang === 'fr'
+                ? 'Session terminée : votre compte a été ouvert depuis un autre appareil.'
+                : 'تم تسجيل الخروج لأن حسابك فُتح من جهاز آخر.'
+            );
+          }
+        }
+      }, (err) => console.warn('Notice listening to student session:', err));
+    });
+
+    return () => {
+      unsubs.forEach(unsub => unsub());
+    };
+  }, [student?.id, student?.email, lang]);
+
   // Deep linking for shared course links: Directs student to registration first to unlock preferential rate, then automatic entry to acquisition
   useEffect(() => {
     const handleCheckHash = () => {
@@ -311,30 +349,11 @@ export default function App() {
         if (targetId) {
           const found = books.find((b) => b.id === targetId);
           if (found) {
-            // Check if student has registered their student credentials
-            const isRegisteredStudent = Boolean(
-              student.studentId &&
-              student.studentId.trim() !== '' &&
-              student.fullName &&
-              !student.fullName.includes('Invité') &&
-              !student.fullName.includes('زائر')
-            );
-
-            if (!isRegisteredStudent) {
-              // Direct student to registration form first to benefit from preferential rates
-              setPendingCourseForStudent(found);
-              setIsStudentAuthOpen(true);
-              showToast(
-                lang === 'fr'
-                  ? 'Inscription & Tarif Préférentiel Étudiant'
-                  : 'مطبوع تسجيل الطالب · الأثمنة التفضيلية',
-                lang === 'fr'
-                  ? `Complétez votre inscription pour bénéficier du tarif préférentiel subventionné pour le cours "${found.title}".`
-                  : `أكمل تسجيلك للاستفادة من الأثمنة التفضيلية المدعومة لمقرر "${found.titleAr || found.title}" والدخول التلقائي للاقتناء.`
-              );
+            if (isBookAcquired(found)) {
+              setSelectedBookForReader(found);
             } else {
-              // Student already enrolled: proceed directly to book
-              setSelectedBookForDetails(found);
+              // Launch unified 3-step acquisition wizard directly (Subscription -> Contract -> Checkout)
+              setSelectedBookForCheckout(found);
             }
           }
         }
@@ -450,28 +469,13 @@ export default function App() {
       return;
     }
 
-    // 2. Strict Authentication Requirement: Visitors must be registered students
-    if (!isStudentRegistered(student)) {
-      setPendingCourseForStudent(book);
-      setIsStudentAuthOpen(true);
-      setGlobalToast({
-        title: lang === 'fr' ? 'Accès Verrouillé · Compte Requis' : '🔒 المحتوى مقفل ومحمي',
-        message: lang === 'fr'
-          ? 'Veuillez vous inscrire ou vous connecter avec votre compte étudiant pour accéder à ce cours.'
-          : 'يرجى تسجيل الدخول أو إنشاء حسابك الطلابي الأكاديمي أولاً لمطالعة المقررات.'
-      });
-      return;
-    }
-
-    // 3. Strict DRM License Requirement: Must be acquired
-    if (!isBookAcquired(book)) {
+    // 2. If not acquired (or visitor), launch the unified 3-step acquisition flow directly
+    if (!isStudentRegistered(student) || !isBookAcquired(book)) {
+      setSelectedBookForDetails(null);
       setSelectedBookForCheckout(book);
-      setGlobalToast({
-        title: lang === 'fr' ? 'Livre Verrouillé (DRM)' : '🔒 المقرر مقفل ومحمي برخصة DRM',
-        message: lang === 'fr'
-          ? 'Ce manuel nécessite une licence active. Procédez à l\'acquisition pour débloquer votre accès nominatif.'
-          : 'هذا المقرر محمي بنظام رخص DRM. يرجى إتمام الاقتناء لفك القفل ومطالعة الكتاب.'
-      });
+      try {
+        window.history.pushState({ modal: 'checkout', bookId: book.id }, '', '#checkout');
+      } catch {}
       return;
     }
 
@@ -509,17 +513,7 @@ export default function App() {
   };
 
   const handleOpenCheckout = (book: Book) => {
-    if (!isStudentRegistered(student)) {
-      setPendingCourseForStudent(book);
-      setIsStudentAuthOpen(true);
-      setGlobalToast({
-        title: lang === 'fr' ? 'Compte Requis' : '🔒 تسجيل الحساب أولاً',
-        message: lang === 'fr'
-          ? 'Créez votre compte étudiant pour bénéficier du tarif préférentiel et acquérir ce polycopié.'
-          : 'يرجى إنشاء حساب الطالب أولاً للاستفادة من التعريفة التفضيلية وإتمام اقتناء المطبوع.'
-      });
-      return;
-    }
+    setSelectedBookForDetails(null);
     setSelectedBookForCheckout(book);
     try {
       window.history.pushState({ modal: 'checkout', bookId: book.id }, '', '#checkout');
@@ -1248,7 +1242,8 @@ export default function App() {
             onOpenDataProtectionModal={() => setIsDataProtectionModalOpen(true)}
             authenticatedProfessor={authenticatedProfessor}
             onOpenBookDetails={(book) => setSelectedBookForDetails(book)}
-            onOpenBookReader={(book) => setSelectedBookForReader(book)}
+            onOpenBookReader={handleOpenReader}
+            onQuickBuy={handleOpenCheckout}
             onOpenVisitorCatalog={() => {
               setIsVisitorMode(true);
               setCurrentTab('catalog');
@@ -1377,6 +1372,7 @@ export default function App() {
           adminRib={adminCommercialAccount?.bankRib || ''}
           onClose={handleCloseDetails}
           onOpenReader={handleOpenReader}
+          onOpenCheckout={handleOpenCheckout}
           onAcquire={handleAcquireBook}
           lang={lang}
         />
@@ -1519,18 +1515,22 @@ export default function App() {
         lang={lang}
       />
 
-      {/* Direct Moroccan Checkout Modal (Point 4: شراء الكتاب بجميع طرق الأداء) */}
+      {/* Unified 3-Step Book Acquisition Wizard (1. مطبوع الاشتراك -> 2. عقد الشراء -> 3. لوحة الاقتناء) */}
       {selectedBookForCheckout && (
         <MoroccanCheckoutModal
           book={selectedBookForCheckout}
           student={student}
           adminRib={adminCommercialAccount?.bankRib || ''}
           onClose={handleCloseCheckout}
+          onSaveStudentProfile={(updated) => setStudent(updated)}
+          onGoToLibrary={() => {
+            setCurrentTab('library');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
           onSuccess={(method, details, drmCode) => {
             handleAcquireBook(selectedBookForCheckout.id, method, details, drmCode);
             handleCloseCheckout();
           }}
-         
           lang={lang}
         />
       )}

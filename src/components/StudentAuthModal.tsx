@@ -30,8 +30,10 @@ import {
   saveStoredStudents,
   saveStoredCurrentStudent,
   PLATFORM_GMAIL,
+  getOrGenerateDeviceId,
+  setLocalSessionId,
 } from '../utils/storage';
-import { saveStudentToFirestore } from '../services/firestoreService';
+import { saveStudentToFirestore, registerStudentSessionApi, findStudentInFirestore } from '../services/firestoreService';
 interface StudentAuthModalProps {
   isOpen: boolean;
   student: StudentProfile;
@@ -55,15 +57,15 @@ export const StudentAuthModal: React.FC<StudentAuthModalProps> = ({
 }) => {
   if (!isOpen) return null;
 
-  const [activeTab, setActiveTab] = useState<'login' | 'register' | 'recovery' | 'change_pin'>('register');
+  const [activeTab, setActiveTab] = useState<'login' | 'register' | 'recovery' | 'change_pin'>('login');
   const [saveSuccessToast, setSaveSuccessToast] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  // Form states initialized with current student or presets
-  const [fullName, setFullName] = useState(student?.fullName || '');
+  // Form states initialized with current student or clean empty inputs
+  const [fullName, setFullName] = useState(student?.fullName && !student.fullName.includes('Invité') && !student.fullName.includes('زائر') ? student.fullName : '');
   const [studentId, setStudentId] = useState(student?.studentId || '');
-  const [email, setEmail] = useState(student?.email || '');
-  const [phone, setPhone] = useState('06 61 23 45 67');
+  const [email, setEmail] = useState(student?.email && student.email !== 'etudiant@univ.ac.ma' ? student.email : '');
+  const [phone, setPhone] = useState(student?.phone || '');
   const [registerPin, setRegisterPin] = useState(student?.pinCode || '');
   const [confirmRegisterPin, setConfirmRegisterPin] = useState(student?.pinCode || '');
   const [showRegisterPin, setShowRegisterPin] = useState(false);
@@ -109,7 +111,7 @@ export const StudentAuthModal: React.FC<StudentAuthModalProps> = ({
   };
 
   // 1. Submit Registration with Private PIN
-  const handleRegisterSubmit = (e: React.FormEvent) => {
+  const handleRegisterSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
 
@@ -167,15 +169,17 @@ export const StudentAuthModal: React.FC<StudentAuthModalProps> = ({
       return;
     }
 
+    const deviceId = getOrGenerateDeviceId();
     const newProfile: StudentProfile = {
       id: existing ? existing.id : `usr_student_${Date.now()}`,
       studentId: cleanStudentId,
       fullName: fullName.trim(),
       email: cleanEmail,
+      phone: phone.trim(),
       faculty: selectedFaculty,
       university: `${currentUniv.nameFr} (${currentUniv.code})`,
-      ipAddress: student.ipAddress || '196.200.142.12',
       registeredDevice: 'Navigateur Web Authentifié',
+      registeredDeviceId: deviceId,
       drmLicenseKey: student.drmLicenseKey || `DRM-FAC-${Math.random().toString(36).substring(2, 8).toUpperCase()}`,
       acquiredBookIds: Array.isArray(existing?.acquiredBookIds)
         ? existing.acquiredBookIds
@@ -184,8 +188,21 @@ export const StudentAuthModal: React.FC<StudentAuthModalProps> = ({
       pinCode: registerPin.trim(),
       status: 'active',
     };
-// حفظ بيانات الطالب سحابياً في Firestore
-saveStudentToFirestore(newProfile);
+
+    // Save profile to Firestore
+    saveStudentToFirestore(newProfile);
+
+    // Register active session on server
+    try {
+      const sessRes = await registerStudentSessionApi(cleanEmail, cleanStudentId, deviceId);
+      if (sessRes?.sessionId) {
+        setLocalSessionId(sessRes.sessionId);
+        newProfile.activeSessionId = sessRes.sessionId;
+      }
+    } catch (sErr) {
+      console.warn('Notice registering session on registration:', sErr);
+    }
+
     // Update list of students in storage
     const updatedStudents = existing
       ? students.map((s) => (s.id === existing.id ? newProfile : s))
@@ -204,7 +221,7 @@ saveStudentToFirestore(newProfile);
   };
 
   // 2. Submit Login with Massar/Email + PIN
-  const handleLoginSubmit = (e: React.FormEvent) => {
+  const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
 
@@ -221,11 +238,41 @@ saveStudentToFirestore(newProfile);
     }
 
     const students = getStoredStudents();
-    const foundStudent = students.find(
+    let foundStudent = students.find(
       (s) =>
         s.studentId.toLowerCase() === cleanIdent ||
         s.email.toLowerCase() === cleanIdent
     );
+
+    // If not found in local storage, query Firestore directly
+    if (!foundStudent) {
+      try {
+        const remoteDoc = await findStudentInFirestore(cleanIdent);
+        if (remoteDoc) {
+          foundStudent = {
+            id: remoteDoc.id,
+            fullName: remoteDoc.fullName || remoteDoc.name || '',
+            studentId: remoteDoc.studentId || '',
+            email: remoteDoc.email || '',
+            phone: remoteDoc.phone || '',
+            university: remoteDoc.university || 'Université Abdelmalek Essaâdi (UAE)',
+            faculty: remoteDoc.faculty || 'FSJES Tétouan (Droit & Économie)',
+            academicLevel: remoteDoc.academicLevel || 'Licence',
+            specialty: remoteDoc.specialty || '',
+            semester: remoteDoc.semester || 'S1',
+            drmLicenseKey: remoteDoc.drmLicenseKey || '',
+            pinCode: remoteDoc.pinCode || '',
+            status: remoteDoc.status || 'active',
+            acquiredBookIds: Array.isArray(remoteDoc.acquiredBookIds) ? remoteDoc.acquiredBookIds : [],
+            bookProgress: remoteDoc.bookProgress || {},
+            createdAt: remoteDoc.createdAt || new Date().toISOString(),
+            updatedAt: remoteDoc.updatedAt || new Date().toISOString(),
+          };
+        }
+      } catch (err) {
+        console.warn('Error fetching student from Firestore:', err);
+      }
+    }
 
     if (!foundStudent) {
       setErrorMessage(
@@ -247,6 +294,34 @@ saveStudentToFirestore(newProfile);
 
     const expectedPin = foundStudent.pinCode || '123456';
     if (cleanPin === expectedPin) {
+      // 1. Register Active Session & Check Device Switch Limit on Server
+      try {
+        const deviceId = getOrGenerateDeviceId();
+        const sessionRes = await registerStudentSessionApi(
+          foundStudent.email,
+          foundStudent.studentId,
+          deviceId
+        );
+        if (sessionRes?.sessionId) {
+          setLocalSessionId(sessionRes.sessionId);
+          foundStudent = {
+            ...foundStudent,
+            activeSessionId: sessionRes.sessionId,
+            registeredDeviceId: deviceId,
+          };
+        }
+      } catch (sessErr: any) {
+        console.error('Session registration error:', sessErr);
+        if (sessErr?.code === 'DEVICE_LIMIT_EXCEEDED' || sessErr?.status === 403) {
+          setErrorMessage(
+            lang === 'fr'
+              ? 'Limite de changement d\'appareil atteinte (2 max par mois). Veuillez contacter l\'administration pour réinitialiser.'
+              : (sessErr.message || 'تم تجاوز الحد الأقصى لتغيير الأجهزة (مرتان شهرياً). يرجى التواصل مع الإدارة لتصفير الجهاز.')
+          );
+          return;
+        }
+      }
+
       saveStoredCurrentStudent(foundStudent);
       onSaveProfile(foundStudent);
       setSaveSuccessToast(true);
@@ -413,8 +488,8 @@ saveStudentToFirestore(newProfile);
             <div>
               <h2 className="text-xl font-black text-stone-900">
                 {lang === 'fr'
-                  ? 'Espace & Profil Étudiant · Sécurité par Code Secret (PIN)'
-                  : 'فضاء وبروفايل الطالب · تسجيل ودخول محمي بقن سري'}
+                  ? 'Profil Étudiant · Connexion par Code Secret (PIN)'
+                  : 'بروفايل الطالب · الدخول وتحيين المعطيات بالقن السري'}
               </h2>
               <p className="text-xs text-stone-500 mt-0.5">
                 {lang === 'fr'
@@ -483,22 +558,6 @@ saveStudentToFirestore(newProfile);
           <button
             type="button"
             onClick={() => {
-              setActiveTab('register');
-              setErrorMessage(null);
-            }}
-            className={`flex-1 py-2.5 rounded-xl transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
-              activeTab === 'register'
-                ? 'bg-white text-stone-900 shadow-sm'
-                : 'text-stone-500 hover:text-stone-900'
-            }`}
-          >
-            <GraduationCap className="w-4 h-4 text-emerald-600" />
-            <span>{lang === 'fr' ? 'Fespace Étudiant (Inscription)' : 'فضاء الطالب (تسجيل جديد)'}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
               setActiveTab('login');
               setErrorMessage(null);
             }}
@@ -509,7 +568,23 @@ saveStudentToFirestore(newProfile);
             }`}
           >
             <LogIn className="w-4 h-4 text-amber-600" />
-            <span>{lang === 'fr' ? 'Profil Étudiant (Connexion PIN)' : 'بروفايل الطالب (دخول بالقن)'}</span>
+            <span>{lang === 'fr' ? 'Connexion au Profil (PIN)' : 'الدخول لبروفايل الطالب (PIN)'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab('register');
+              setErrorMessage(null);
+            }}
+            className={`flex-1 py-2.5 rounded-xl transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
+              activeTab === 'register'
+                ? 'bg-white text-stone-900 shadow-sm'
+                : 'text-stone-500 hover:text-stone-900'
+            }`}
+          >
+            <GraduationCap className="w-4 h-4 text-emerald-600" />
+            <span>{lang === 'fr' ? 'Mettre à jour ma fiche' : 'تحديث بطاقة الطالب'}</span>
           </button>
 
           <button

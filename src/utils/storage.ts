@@ -352,3 +352,48 @@ export const getStoredPaymentOrders = (): PaymentOrder[] => {
 export const saveStoredPaymentOrders = (orders: PaymentOrder[]): void => {
   safeSet(KEYS.PAYMENT_ORDERS, orders);
 };
+
+// 6. Device & Session Management
+export const getOrGenerateDeviceId = (): string => {
+  if (typeof window === 'undefined') return 'server_side_device';
+  try {
+    let deviceId = localStorage.getItem('fac_device_id');
+    if (!deviceId) {
+      deviceId = 'dev_' + (typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).substring(2, 12) + Date.now().toString(36));
+      localStorage.setItem('fac_device_id', deviceId);
+    }
+    return deviceId;
+  } catch {
+    return 'fallback_device_' + Date.now();
+  }
+};
+
+export const getLocalSessionId = (): string | null => {
+  if (typeof window === 'undefined') return null;
+  try {
+    return sessionStorage.getItem('fac_session_id') || localStorage.getItem('fac_session_id') || null;
+  } catch {
+    return null;
+  }
+};
+
+export const setLocalSessionId = (sessionId: string): void => {
+  if (typeof window === 'undefined') return;
+  try {
+    sessionStorage.setItem('fac_session_id', sessionId);
+    localStorage.setItem('fac_session_id', sessionId);
+  } catch (e) {
+    console.warn('Could not persist session ID locally:', e);
+  }
+};
+
+export const clearLocalSession = (): void => {
+  if (typeof window === 'undefined') return;
+  try {
+    sessionStorage.removeItem('fac_session_id');
+    localStorage.removeItem('fac_session_id');
+  } catch (e) {
+    console.warn('Could not clear local session:', e);
+  }
+};
+

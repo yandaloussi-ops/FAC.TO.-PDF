@@ -55,6 +55,7 @@ interface HomePageProps {
   authenticatedProfessor?: Professor | null;
   onOpenBookDetails: (book: Book) => void;
   onOpenBookReader: (book: Book) => void;
+  onQuickBuy?: (book: Book) => void;
   onOpenVisitorCatalog?: () => void;
   onOpenUserGuide?: (target?: 'guide_student' | 'guide_professor' | 'terms_contract') => void;
   lang: 'fr' | 'ar';
@@ -779,6 +780,7 @@ export const HomePage: React.FC<HomePageProps> = ({
   authenticatedProfessor,
   onOpenBookDetails,
   onOpenBookReader,
+  onQuickBuy,
   onOpenVisitorCatalog,
   onOpenUserGuide,
   lang,
@@ -1024,29 +1026,22 @@ export const HomePage: React.FC<HomePageProps> = ({
                             <button
                               onClick={() => {
                                 setIsSearchActive(false);
-                                onOpenBookDetails(b);
-                              }}
-                              className="px-2.5 py-1.5 bg-stone-800 hover:bg-stone-700 text-stone-200 text-xs font-semibold rounded-md border border-stone-600 cursor-pointer whitespace-nowrap"
-                            >
-                              {lang === 'fr' ? 'Consulter le cours' : 'الذهاب للمرجع'}
-                            </button>
-                            <button
-                              onClick={() => {
-                                setIsSearchActive(false);
                                 const isAcq = student.acquiredBookIds.includes(b.id) || (b.isFree && Number(b.priceMAD ?? (b as any).price ?? 0) === 0);
                                 if (isAcq) {
                                   onOpenBookReader(b);
+                                } else if (onQuickBuy) {
+                                  onQuickBuy(b);
                                 } else {
                                   onOpenBookDetails(b);
                                 }
                               }}
-                              className="px-2.5 py-1.5 bg-amber-600 hover:bg-amber-500 text-stone-950 text-xs font-bold rounded-md cursor-pointer whitespace-nowrap flex items-center gap-1"
+                              className="px-3 py-1.5 bg-amber-500 hover:bg-amber-400 text-stone-950 text-xs font-black rounded-lg cursor-pointer whitespace-nowrap flex items-center gap-1.5 shadow-xs"
                             >
-                              <BookOpen className="w-3 h-3" />
+                              <BookOpen className="w-3.5 h-3.5" />
                               <span>
                                 {student.acquiredBookIds.includes(b.id) || (b.isFree && Number(b.priceMAD ?? (b as any).price ?? 0) === 0)
-                                  ? (lang === 'fr' ? 'Lire in-app' : 'قراءة فورية')
-                                  : (lang === 'fr' ? 'Acquérir' : 'اقتناء المقرر')}
+                                  ? (lang === 'fr' ? 'Lire le livre' : 'قراءة الكتاب')
+                                  : (lang === 'fr' ? 'Acquérir le livre' : 'اقتناء الكتاب')}
                               </span>
                             </button>
                           </div>
@@ -1174,79 +1169,48 @@ export const HomePage: React.FC<HomePageProps> = ({
               </div>
             </div>
 
-            {/* الإطار 2: إطار الطلبة والتسجيل (يجمع بروفايل الطالب وفضاء الطالب جنباً إلى جنب داخل إطار واحد) */}
+            {/* الإطار 2: بروفايل الطالب (حساب الطالب ومقرراته المقتناة — تم دمج فضاء التسجيل مباشرة داخل زر اقتناء الكتاب) */}
             <div className="p-3.5 sm:p-4 rounded-3xl bg-stone-900/90 border border-emerald-500/30 shadow-lg mb-4">
               <div className="flex items-center justify-between mb-3 px-1 pb-2 border-b border-stone-800">
                 <div className="flex items-center gap-2">
                   <div className="w-2 h-2 rounded-full bg-emerald-400"></div>
                   <span className="text-xs font-bold uppercase tracking-wider text-emerald-400 flex items-center gap-1.5">
                     <GraduationCap className="w-3.5 h-3.5 text-emerald-400" />
-                    <span>{lang === 'fr' ? 'Pôle Étudiants & Inscriptions' : 'جناح الطلبة والمعطيات الجامعية'}</span>
+                    <span>{lang === 'fr' ? 'Profil Étudiant & Bibliothèque' : 'بروفايل الطالب ومكتبتي الخاصة'}</span>
                   </span>
                 </div>
                 <span className="text-[10px] text-emerald-300/80 font-mono">
-                  {lang === 'fr' ? 'Accès In-App & Inscription' : 'المقررات والتسجيل الجامعي'}
+                  {lang === 'fr' ? 'Mes livres acquis & Lecteur In-App' : 'مقرراتي المقتناة والقارئ الآمن'}
                 </span>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {/* بروفايل الطالب (Profil Étudiant) */}
-                <button
-                  type="button"
-                  onClick={() => onNavigateTab('library')}
-                  className="p-3.5 rounded-2xl bg-gradient-to-br from-emerald-950/80 via-stone-900 to-emerald-950/50 border border-emerald-500/50 hover:border-emerald-400 text-left rtl:text-right flex items-center justify-between gap-3 transition-all cursor-pointer group shadow-sm ring-1 ring-emerald-500/20"
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-10 h-10 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0 border border-emerald-500/30">
-                      <BookOpen className="w-5 h-5 text-emerald-400" />
+              <button
+                type="button"
+                onClick={() => onNavigateTab('library')}
+                className="w-full p-4 rounded-2xl bg-gradient-to-br from-emerald-950/80 via-stone-900 to-emerald-950/50 border border-emerald-500/50 hover:border-emerald-400 text-left rtl:text-right flex items-center justify-between gap-3 transition-all cursor-pointer group shadow-sm ring-1 ring-emerald-500/20"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-10 h-10 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0 border border-emerald-500/30">
+                    <BookOpen className="w-5 h-5 text-emerald-400" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-xs sm:text-sm font-bold text-white group-hover:text-emerald-300 flex items-center gap-1.5">
+                      <span className="truncate">{lang === 'fr' ? 'Profil Étudiant' : 'بروفايل الطالب'}</span>
+                      <span className="text-[9px] bg-emerald-500/30 text-emerald-300 px-2 py-0.5 rounded font-extrabold uppercase shrink-0">
+                        {lang === 'fr' ? 'Mes Cours' : 'مقرراتي'}
+                      </span>
                     </div>
-                    <div className="min-w-0">
-                      <div className="text-xs font-bold text-white group-hover:text-emerald-300 flex items-center gap-1.5">
-                        <span className="truncate">{lang === 'fr' ? 'Profil Étudiant' : 'بروفايل الطالب'}</span>
-                        <span className="text-[9px] bg-emerald-500/30 text-emerald-300 px-1.5 py-0.2 rounded font-extrabold uppercase shrink-0">
-                          {lang === 'fr' ? 'Espace' : 'حسابي'}
-                        </span>
-                      </div>
-                      <div className="text-[11px] text-emerald-200/80 truncate mt-0.5">
-                        {lang === 'fr' ? 'Mes cours acquis, lecteur in-app & notes' : 'مقرراتي المقتناة، القارئ الآمن، والملاحظات'}
-                      </div>
+                    <div className="text-[11px] text-emerald-200/80 truncate mt-0.5">
+                      {lang === 'fr'
+                        ? 'Accédez à vos livres achetés, au lecteur in-app sécurisé et à vos notes'
+                        : 'الدخول إلى مقرراتك المقتناة، القارئ الآمن، وتدوين الملاحظات'}
                     </div>
                   </div>
-                  <span className="text-xs font-bold text-emerald-400 group-hover:translate-x-1 rtl:group-hover:-translate-x-1 transition-transform shrink-0">
-                    {lang === 'fr' ? 'Ouvrir →' : '← فتح'}
-                  </span>
-                </button>
-
-                {/* فضاء الطالب (Espace Étudiant) */}
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (onOpenStudentAuth) onOpenStudentAuth();
-                    else onNavigateTab('library');
-                  }}
-                  className="p-3.5 rounded-2xl bg-gradient-to-br from-sky-950/80 via-stone-900 to-sky-950/50 border border-sky-500/50 hover:border-sky-400 text-left rtl:text-right flex items-center justify-between gap-3 transition-all cursor-pointer group shadow-sm ring-1 ring-sky-500/20"
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-10 h-10 rounded-xl bg-sky-500/20 text-sky-400 flex items-center justify-center shrink-0 border border-sky-500/30">
-                      <GraduationCap className="w-5 h-5 text-sky-400" />
-                    </div>
-                    <div className="min-w-0">
-                      <div className="text-xs font-bold text-white group-hover:text-sky-300 flex items-center gap-1.5">
-                        <span className="truncate">{lang === 'fr' ? 'Espace Étudiant' : 'فضاء الطالب'}</span>
-                        <span className="text-[9px] bg-sky-500/30 text-sky-300 px-1.5 py-0.2 rounded font-extrabold uppercase shrink-0">
-                          {lang === 'fr' ? 'Inscription' : 'انخراط'}
-                        </span>
-                      </div>
-                      <div className="text-[11px] text-sky-200/80 truncate mt-0.5">
-                        {lang === 'fr' ? 'Inscription, connexion & carte Apogée' : 'التسجيل الجديد، البطاقة الجامعية، واختيار الشعبة'}
-                      </div>
-                    </div>
-                  </div>
-                  <span className="text-xs font-bold text-sky-400 group-hover:translate-x-1 rtl:group-hover:-translate-x-1 transition-transform shrink-0">
-                    {lang === 'fr' ? 'S\'inscrire →' : '← انخراط'}
-                  </span>
-                </button>
-              </div>
+                </div>
+                <span className="text-xs font-bold text-emerald-400 group-hover:translate-x-1 rtl:group-hover:-translate-x-1 transition-transform shrink-0">
+                  {lang === 'fr' ? 'Ouvrir mon Profil →' : '← فتح بروفايل الطالب'}
+                </span>
+              </button>
             </div>
 
             {/* دليل الجامعات والكليات المغربية (Accès Rapide Base Officielle) */}
@@ -1591,6 +1555,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                 isAcquired={student.acquiredBookIds.includes(book.id)}
                 onOpenDetails={onOpenBookDetails}
                 onOpenReader={onOpenBookReader}
+                onQuickBuy={onQuickBuy}
                 lang={lang}
               />
             ))}

@@ -69,12 +69,12 @@ export const BookCard: React.FC<BookCardProps> = ({
           {isAcquired ? (
             <span className="bg-emerald-600 text-white font-bold text-xs px-3.5 py-1.5 rounded-xl shadow-lg flex items-center gap-1.5">
               <BookOpen className="w-3.5 h-3.5" />
-              <span>{lang === 'fr' ? 'Ouvrir le Cours' : 'فتح المقرر'}</span>
+              <span>{lang === 'fr' ? 'Lire le livre' : 'قراءة الكتاب'}</span>
             </span>
           ) : (
-            <span className="bg-rose-600 text-white font-black text-xs px-3.5 py-2 rounded-xl shadow-lg flex items-center gap-1.5">
-              <Lock className="w-3.5 h-3.5 text-white" />
-              <span>{lang === 'fr' ? '🔒 Verrouillé · Licence DRM' : '🔒 مقفل · يتطلب ترخيصاً'}</span>
+            <span className="bg-amber-500 text-stone-950 font-black text-xs px-4 py-2 rounded-xl shadow-lg flex items-center gap-1.5">
+              <ShoppingBag className="w-3.5 h-3.5 text-stone-950" />
+              <span>{lang === 'fr' ? 'Acquérir le livre' : 'اقتناء الكتاب'}</span>
             </span>
           )}
         </div>
@@ -177,30 +177,20 @@ export const BookCard: React.FC<BookCardProps> = ({
               <button
                 type="button"
                 onClick={() => onOpenReader(book)}
-                className="flex items-center gap-1.5 px-3 py-1.5 bg-stone-900 hover:bg-stone-800 text-white text-xs font-bold rounded-xl transition-colors cursor-pointer shadow-xs"
+                className="flex items-center gap-1.5 px-3.5 py-2 bg-stone-900 hover:bg-stone-800 text-white text-xs font-bold rounded-xl transition-colors cursor-pointer shadow-xs"
               >
                 <BookOpen className="w-3.5 h-3.5 text-amber-400" />
-                <span>{lang === 'fr' ? 'Lire' : 'قراءة'}</span>
+                <span>{lang === 'fr' ? 'Lire le livre' : 'قراءة الكتاب'}</span>
               </button>
             ) : (
-              <>
-                <button
-                  type="button"
-                  onClick={() => onOpenDetails(book)}
-                  className="px-2.5 py-1.5 bg-stone-100 hover:bg-stone-200 text-stone-700 text-xs font-semibold rounded-xl transition-colors cursor-pointer"
-                  title={lang === 'fr' ? 'Détails & Sommaire' : 'تفاصيل وفهرس'}
-                >
-                  <Eye className="w-3.5 h-3.5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={handleCoverClick}
-                  className="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white text-xs font-black rounded-xl transition-colors cursor-pointer flex items-center gap-1.5 shadow-xs"
-                >
-                  <Lock className="w-3.5 h-3.5 text-white" />
-                  <span>{lang === 'fr' ? '🔒 Débloquer' : '🔒 فك القفل'}</span>
-                </button>
-              </>
+              <button
+                type="button"
+                onClick={handleCoverClick}
+                className="px-3.5 py-2 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-stone-950 text-xs font-black rounded-xl transition-all cursor-pointer flex items-center gap-1.5 shadow-sm"
+              >
+                <ShoppingBag className="w-3.5 h-3.5 text-stone-950" />
+                <span>{lang === 'fr' ? 'Acquérir le livre' : 'اقتناء الكتاب'}</span>
+              </button>
             )}
           </div>
         </div>

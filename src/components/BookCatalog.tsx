@@ -466,28 +466,21 @@ export const BookCatalog: React.FC<BookCatalogProps> = ({
                   </div>
 
                   <div className="flex items-center gap-2">
-                    <button
-                      onClick={() => onOpenDetails(book)}
-                      className="px-3 py-1.5 rounded-xl border border-stone-300 hover:bg-stone-50 text-stone-700 text-xs font-semibold cursor-pointer"
-                    >
-                      {lang === 'fr' ? 'Aperçu' : 'معاينة'}
-                    </button>
-
                     {isAcquired ? (
                       <button
                         onClick={() => onOpenReader(book)}
-                        className="px-3.5 py-1.5 bg-stone-900 hover:bg-stone-800 text-white text-xs font-bold rounded-xl flex items-center gap-1.5 cursor-pointer"
+                        className="px-4 py-2 bg-stone-900 hover:bg-stone-800 text-white text-xs font-bold rounded-xl flex items-center gap-1.5 cursor-pointer"
                       >
                         <BookOpen className="w-3.5 h-3.5 text-amber-400" />
-                        <span>{lang === 'fr' ? 'Lire' : 'قراءة'}</span>
+                        <span>{lang === 'fr' ? 'Lire le livre' : 'قراءة الكتاب'}</span>
                       </button>
                     ) : (
                       <button
                         onClick={() => onQuickBuy ? onQuickBuy(book) : onOpenDetails(book)}
-                        className="px-3.5 py-1.5 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold rounded-xl flex items-center gap-1.5 cursor-pointer shadow-xs"
+                        className="px-4 py-2 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-stone-950 text-xs font-black rounded-xl flex items-center gap-1.5 cursor-pointer shadow-sm"
                       >
-                        <Lock className="w-3.5 h-3.5 text-white" />
-                        <span>{lang === 'fr' ? '🔒 Débloquer' : '🔒 مقفل · اقتناء'}</span>
+                        <ShoppingCart className="w-3.5 h-3.5 text-stone-950" />
+                        <span>{lang === 'fr' ? 'Acquérir le livre' : 'اقتناء الكتاب'}</span>
                       </button>
                     )}
                   </div>

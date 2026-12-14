@@ -6,7 +6,10 @@ import {
   deleteDoc, 
   onSnapshot, 
   query, 
-  orderBy 
+  orderBy,
+  getDoc,
+  getDocs,
+  where
 } from 'firebase/firestore';
 import { db, storage } from '../firebase';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
@@ -105,16 +108,96 @@ export const subscribeToStudentProfile = (studentId: string, callback: (student:
   }, (err) => console.error("Error subscribing to student profile:", err));
 };
 
+export const findStudentInFirestore = async (ident: string): Promise<any | null> => {
+  const clean = ident.trim().toLowerCase();
+  if (!clean) return null;
+  try {
+    // 1. Try direct lookup by sanitized email doc id
+    const docId = clean.replace(/[^a-z0-9]/g, '_');
+    const docRef = doc(db, 'students', docId);
+    const snap = await getDoc(docRef);
+    if (snap.exists()) {
+      return { id: snap.id, ...snap.data() };
+    }
+
+    // 2. Query by email
+    const qEmail = query(collection(db, 'students'), where('email', '==', clean));
+    const snapEmail = await getDocs(qEmail);
+    if (!snapEmail.empty) {
+      const docFound = snapEmail.docs[0];
+      return { id: docFound.id, ...docFound.data() };
+    }
+
+    // 3. Query by studentId / CNE
+    const qSid = query(collection(db, 'students'), where('studentId', '==', ident.trim()));
+    const snapSid = await getDocs(qSid);
+    if (!snapSid.empty) {
+      const docFound = snapSid.docs[0];
+      return { id: docFound.id, ...docFound.data() };
+    }
+
+    return null;
+  } catch (err) {
+    console.warn('Notice finding student in Firestore:', err);
+    return null;
+  }
+};
+
 export const saveStudentToFirestore = async (studentData: any) => {
   const studentId = studentData.id || `std_${Date.now()}`;
   const studentRef = doc(db, 'students', studentId);
+  const cleanData = { ...studentData };
+  // Strict Security: Strip protected server-only session/device fields before client write
+  delete cleanData.activeSessionId;
+  delete cleanData.registeredDeviceId;
+  delete cleanData.deviceSwitchCount;
+  delete cleanData.lastSwitchReset;
+  delete cleanData._srvSecret;
   const payload = JSON.parse(JSON.stringify({
-    ...studentData,
+    ...cleanData,
     id: studentId,
     createdAt: studentData.createdAt || new Date().toISOString(),
     updatedAt: new Date().toISOString()
   }));
   await setDoc(studentRef, payload, { merge: true });
+};
+
+// ==========================================
+// 3.1. خدمات الجلسات والأجهزة (Session & Device APIs)
+// ==========================================
+export const registerStudentSessionApi = async (studentEmail: string, studentId: string, deviceId: string) => {
+  const res = await fetch('/api/register-session', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ studentEmail, studentId, deviceId }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const err: any = new Error(data.messageAr || data.message || 'Erreur d\'enregistrement de la session');
+    err.status = res.status;
+    err.code = data.error;
+    throw err;
+  }
+  return data;
+};
+
+export const resetStudentDeviceApi = async (studentDocId: string, studentEmail: string, adminPin: string) => {
+  const res = await fetch('/api/admin-reset-device', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'x-admin-pin': adminPin,
+    },
+    body: JSON.stringify({ studentDocId, studentEmail, adminPin }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const err: any = new Error(data.messageAr || data.message || 'Erreur lors de la réinitialisation');
+    err.status = res.status;
+    err.code = data.error;
+    throw err;
+  }
+  return data;
 };
 
 export const deleteStudentFromFirestore = async (studentId: string) => {

@@ -3,6 +3,7 @@ import { Book, StudentProfile, UserNote, UserBookmark, DRMSecurityAlert } from '
 import * as pdfjsLib from 'pdfjs-dist';
 import { loadBookPdf, saveBookPdf, deleteBookPdf, getPdfPageCount } from '../utils/pdfStorage';
 import { uploadFileToStorage } from '../services/firestoreService';
+import { getLocalSessionId } from '../utils/storage';
 import { doc, updateDoc, collection, query, where, getDocs, setDoc, arrayUnion, serverTimestamp } from 'firebase/firestore';
 import { db } from '../firebase';
 import {
@@ -265,6 +266,8 @@ export const SecureReader: React.FC<SecureReaderProps> = ({
         if (student?.studentId) params.set('studentId', student.studentId);
         if (student?.drmLicenseKey) params.set('key', student.drmLicenseKey);
         if (isAuthorOrAdmin) params.set('adminPin', 'FAC-Admin@2026');
+        const localSession = getLocalSessionId();
+        if (localSession) params.set('sessionId', localSession);
         
         setPdfUrl(`/api/get-book-access?${params.toString()}`);
       }
@@ -274,9 +277,11 @@ export const SecureReader: React.FC<SecureReaderProps> = ({
     };
   }, [book.id, student?.email, student?.phone, student?.studentId, student?.drmLicenseKey, isAuthorOrAdmin]);
 
-  // Load PDF Document when pdfUrl changes
+  // Load PDF Document when pdfUrl changes (Resilient main-thread fetch + ArrayBuffer rendering)
   useEffect(() => {
     let isCancelled = false;
+    let loadingTask: any = null;
+
     if (!pdfUrl) {
       setPdfDoc(null);
       setPdfLoading(false);
@@ -302,46 +307,109 @@ export const SecureReader: React.FC<SecureReaderProps> = ({
       }
     }
 
-    const headers: Record<string, string> = {};
-    if (student?.email) headers['x-student-email'] = student.email;
-    if (student?.phone) headers['x-student-phone'] = student.phone;
-    if (student?.studentId) headers['x-student-id'] = student.studentId;
-    if (student?.drmLicenseKey) headers['x-drm-key'] = student.drmLicenseKey;
-    if (isAuthorOrAdmin) headers['x-admin-pin'] = 'FAC-Admin@2026';
+    const loadPdfAsync = async () => {
+      try {
+        let pdfSource: any = null;
 
-    const loadingTask = pdfjsLib.getDocument({
-      url: pdfUrl,
-      httpHeaders: headers,
-      withCredentials: true,
-      cMapUrl: 'https://cdn.jsdelivr.net/npm/pdfjs-dist@6.4.299/cmaps/',
-      cMapPacked: true,
-      standardFontDataUrl: 'https://cdn.jsdelivr.net/npm/pdfjs-dist@6.4.299/standard_fonts/',
-    });
+        if (pdfUrl.startsWith('blob:') || pdfUrl.startsWith('data:')) {
+          // Local blob or data URL from IndexedDB / memory
+          pdfSource = { url: pdfUrl };
+        } else {
+          // Serverless API (/api/get-book-access)
+          // 1. Perform reliable main-thread fetch (Same-origin, bypasses worker CORS / credentials issues)
+          const fetchHeaders: Record<string, string> = {};
+          if (student?.email) fetchHeaders['x-student-email'] = student.email;
+          if (student?.phone) fetchHeaders['x-student-phone'] = student.phone;
+          if (student?.studentId) fetchHeaders['x-student-id'] = student.studentId;
+          if (student?.drmLicenseKey) fetchHeaders['x-drm-key'] = student.drmLicenseKey;
+          if (isAuthorOrAdmin) fetchHeaders['x-admin-pin'] = 'FAC-Admin@2026';
+          const localSession = getLocalSessionId();
+          if (localSession) fetchHeaders['x-session-id'] = localSession;
 
-    loadingTask.promise
-      .then((loadedDoc) => {
+          const response = await fetch(pdfUrl, {
+            method: 'GET',
+            headers: fetchHeaders,
+          });
+
+          if (!response.ok) {
+            let errorMsg = '';
+            try {
+              const errJson = await response.json();
+              if (response.status === 401) {
+                // Single Active Session kicked out
+                errorMsg = lang === 'fr'
+                  ? 'Session expirée : votre compte a été ouvert depuis un autre appareil.'
+                  : (errJson.messageAr || 'تم تسجيل الخروج لأن حسابك فُتح من جهاز آخر.');
+              } else if (response.status === 403) {
+                errorMsg = lang === 'fr'
+                  ? 'Accès refusé · Licence DRM active requise pour ce cours.'
+                  : (errJson.messageAr || '🔒 تم رفض الوصول · يلزم ترخيص DRM نشط لمطالعة هذا المقرر.');
+              } else {
+                errorMsg = errJson.messageAr || errJson.message || `Erreur serveur (${response.status})`;
+              }
+            } catch {
+              errorMsg = lang === 'fr'
+                ? `Erreur de chargement (${response.status})`
+                : `تعذر جلب ملف المقرر (${response.status})`;
+            }
+
+            if (!isCancelled) {
+              setPdfError(errorMsg);
+              setPdfLoading(false);
+              setPdfDoc(null);
+            }
+            return;
+          }
+
+          // Read binary data stream into ArrayBuffer
+          const arrayBuffer = await response.arrayBuffer();
+          if (isCancelled) return;
+
+          // Cache in IndexedDB / local storage for instant offline / subsequent opening
+          try {
+            await saveBookPdf(book.id, arrayBuffer);
+          } catch (e) {
+            console.warn('Notice saving book to local cache:', e);
+          }
+
+          // Pass Uint8Array directly to PDF.js in memory (zero network request in worker!)
+          pdfSource = { data: new Uint8Array(arrayBuffer) };
+        }
+
+        // Configure PDF.js getDocument with memory data
+        loadingTask = pdfjsLib.getDocument({
+          ...pdfSource,
+          cMapUrl: 'https://cdn.jsdelivr.net/npm/pdfjs-dist@6.4.299/cmaps/',
+          cMapPacked: true,
+          standardFontDataUrl: 'https://cdn.jsdelivr.net/npm/pdfjs-dist@6.4.299/standard_fonts/',
+        });
+
+        const loadedDoc = await loadingTask.promise;
         if (!isCancelled) {
           setPdfDoc(loadedDoc);
           setPdfLoading(false);
+          setPdfError(null);
         }
-      })
-      .catch((err) => {
+      } catch (err: any) {
         if (!isCancelled) {
           console.warn('PDF stream loading failed:', err);
           setPdfError(
             lang === 'fr'
-              ? 'Accès refusé · Licence DRM active requise pour ce cours.'
-              : '🔒 تم رفض الوصول · يلزم ترخيص DRM نشط لمطالعة هذا المقرر.'
+              ? (err?.message?.includes('Password') ? 'Fichier PDF protégé par mot de passe.' : 'Accès refusé · Licence DRM active requise pour ce cours.')
+              : '🔒 تعذر عرض ملف الـ PDF. يرجى التحقق من الاتصال وإعادة المحاولة.'
           );
           setPdfLoading(false);
           setPdfDoc(null);
         }
-      });
+      }
+    };
+
+    loadPdfAsync();
 
     return () => {
       isCancelled = true;
       try {
-        loadingTask.destroy();
+        if (loadingTask) loadingTask.destroy();
       } catch {}
     };
   }, [pdfUrl, student?.email, student?.phone, student?.studentId, student?.drmLicenseKey, isAuthorOrAdmin, lang]);

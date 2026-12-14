@@ -250,22 +250,31 @@ export const StudentLibrary: React.FC<StudentLibraryProps> = ({
             <Lock className="w-8 h-8 text-amber-400" />
           </div>
           <h2 className="text-xl font-black text-white mb-2">
-            {lang === 'fr' ? 'Espace Étudiant Verrouillé' : '🔒 فضاء الطالب الجامعي مقفل'}
+            {lang === 'fr' ? 'Profil Étudiant' : 'بروفايل الطالب'}
           </h2>
           <p className="text-xs text-stone-300 max-w-lg mx-auto mb-6 leading-relaxed">
             {lang === 'fr'
-              ? 'Connectez-vous ou créez votre compte étudiant pour consulter vos polycopiés acquis, vos licences DRM actives et vos reçus officiels.'
-              : 'يرجى تسجيل الدخول أو إنشاء حسابك الأكاديمي لمطالعة مقرراتك المقتناة، رخص DRM النشطة، وتحميل إيصالات الأداء الرسمية.'}
+              ? 'Connectez-vous avec votre code secret (PIN) pour ouvrir vos livres déjà acquis, ou choisissez un livre dans le catalogue pour l\'acquérir directement.'
+              : 'سجل دخولك بالقن السري (PIN) لفتح كتبك المقتناة ومطالعتها، أو اختر كتاباً من المعرض للضغط على "اقتناء الكتاب" مباشرة.'}
           </p>
-          {onEditProfile && (
+          <div className="flex flex-wrap items-center justify-center gap-3">
+            {onEditProfile && (
+              <button
+                onClick={onEditProfile}
+                className="px-6 py-3 bg-emerald-500 hover:bg-emerald-400 text-stone-950 font-black text-xs rounded-xl shadow-lg transition-all cursor-pointer inline-flex items-center gap-2"
+              >
+                <User className="w-4 h-4" />
+                <span>{lang === 'fr' ? 'Accéder à mon Profil (PIN)' : 'الدخول إلى بروفايل الطالب (PIN)'}</span>
+              </button>
+            )}
             <button
-              onClick={onEditProfile}
-              className="px-6 py-3 bg-amber-500 hover:bg-amber-400 text-stone-950 font-black text-xs rounded-xl shadow-lg transition-all cursor-pointer inline-flex items-center gap-2"
+              onClick={onExploreCatalog}
+              className="px-5 py-3 bg-amber-500 hover:bg-amber-400 text-stone-950 font-black text-xs rounded-xl shadow-lg transition-all cursor-pointer inline-flex items-center gap-2"
             >
-              <User className="w-4 h-4" />
-              <span>{lang === 'fr' ? 'Se Connecter / Créer un Compte' : 'تسجيل الدخول / إنشاء حساب طالب'}</span>
+              <ShoppingCart className="w-4 h-4" />
+              <span>{lang === 'fr' ? 'Acquérir un livre' : 'اقتناء كتاب من المعرض'}</span>
             </button>
-          )}
+          </div>
         </div>
       ) : (
         <div className="mb-8 bg-gradient-to-br from-stone-900 to-stone-850 border border-stone-800 rounded-3xl p-6 sm:p-8 text-stone-100 shadow-xl relative overflow-hidden">

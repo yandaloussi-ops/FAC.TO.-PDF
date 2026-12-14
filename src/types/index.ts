@@ -67,15 +67,25 @@ export interface StudentProfile {
   studentId: string;
   fullName: string;
   email: string;
+  phone?: string;
   faculty: string;
   university: string;
-  ipAddress: string;
+  academicLevel?: string;
+  specialty?: string;
+  semester?: string;
+  ipAddress?: string;
   registeredDevice?: string;
+  registeredDeviceId?: string;
+  activeSessionId?: string;
+  deviceSwitchCount?: number;
+  lastSwitchReset?: string;
   drmLicenseKey: string;
   acquiredBookIds: string[];
   bookProgress: Record<string, { currentPage: number; completedPercent: number; lastReadAt: string }>;
   pinCode?: string;
   status?: 'active' | 'suspended';
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 export interface UserNote {

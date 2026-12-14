@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { 
   Book, Key, Users, GraduationCap, Building2, Building, Receipt, ArrowLeftRight, 
   Plus, ShieldCheck, RefreshCw, Trash2, Ban, CheckCircle, Upload, Phone, ExternalLink,
-  CreditCard, CheckCircle2, AlertCircle, X, DollarSign, Wallet
+  CreditCard, CheckCircle2, AlertCircle, X, DollarSign, Wallet, RotateCcw, Smartphone
 } from 'lucide-react';
 import { 
   subscribeToBooks, 
@@ -14,8 +14,10 @@ import {
   deleteProfessorFromFirestore,
   saveStudentToFirestore,
   saveProfessorToFirestore,
-  recordTransactionInFirestore
+  recordTransactionInFirestore,
+  resetStudentDeviceApi
 } from '../services/firestoreService';
+import { getStoredAdminPin } from '../utils/storage';
 import { doc, updateDoc, setDoc, deleteDoc, collection, onSnapshot, addDoc, serverTimestamp, arrayUnion } from 'firebase/firestore';
 import { db } from '../firebase';
 
@@ -237,6 +239,28 @@ export const AdminDashboard: React.FC<{ books?: any[]; professors?: any[]; lang?
     } catch (err) {
       console.error("Error toggling DRM status:", err);
       alert("Erreur lors de la mise à jour de la licence DRM.");
+    }
+  };
+
+  // 2.5. Bouton Action: Réinitialiser l'appareil associé (تصفير الجهاز)
+  const handleResetStudentDevice = async (studentDocId: string, email: string, studentName: string) => {
+    if (!window.confirm(
+      lang === 'fr'
+        ? `Réinitialiser l'appareil associé pour ${studentName || email} ?\nL'étudiant pourra lier un nouvel appareil.`
+        : `تصفير الجهاز المرتبط بالطالب (${studentName || email})؟\nسيتمكن الطالب من تسجيل الدخول من جهاز جديد.`
+    )) return;
+
+    try {
+      const pin = getStoredAdminPin() || 'FAC-Admin@2026';
+      await resetStudentDeviceApi(studentDocId, email, pin);
+      alert(
+        lang === 'fr'
+          ? 'Appareil réinitialisé avec succès. Le compteur a été remis à zéro.'
+          : 'تم تصفير جهاز الطالب بنجاح وإعادة عداد التبديل إلى الصفر.'
+      );
+    } catch (err: any) {
+      console.error('Error resetting student device:', err);
+      alert(err.message || 'Erreur lors de la réinitialisation de l\'appareil.');
     }
   };
 
@@ -839,7 +863,17 @@ export const AdminDashboard: React.FC<{ books?: any[]; professors?: any[]; lang?
                                 <span>{isSuspended ? 'Activer' : 'Geler'}</span>
                               </button>
 
-                              {/* Bouton 2: Supprimer Définitivement (سلة المهملات 🗑️) */}
+                              {/* Bouton 2: تصفير الجهاز (Reset Device) */}
+                              <button
+                                onClick={() => handleResetStudentDevice(s.docId || s.id, s.email, s.fullName || s.name)}
+                                className="px-2 py-1 bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-300 rounded-lg text-xs font-bold flex items-center gap-1 transition-colors cursor-pointer"
+                                title={lang === 'fr' ? 'Réinitialiser l\'appareil (تصفير الجهاز)' : 'تصفير الجهاز المرتبط بالطالب'}
+                              >
+                                <RotateCcw size={12} />
+                                <span>{lang === 'fr' ? 'Reset Appareil' : 'تصفير الجهاز'}</span>
+                              </button>
+
+                              {/* Bouton 3: Supprimer Définitivement (سلة المهملات 🗑️) */}
                               <button 
                                 onClick={() => handleDeleteItem('student', s.docId || s.id)} 
                                 className="p-1.5 text-rose-600 hover:bg-rose-50 border border-rose-200 rounded-lg transition-colors cursor-pointer" 

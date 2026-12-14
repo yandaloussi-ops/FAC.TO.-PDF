@@ -21,14 +21,18 @@ const STATIC_BOOK_STORAGE_URLS: Record<string, string> = {
 };
 
 async function handleRequest(request: Request): Promise<Response> {
+  const reqOrigin = request.headers.get('origin');
+  const allowedOrigin = reqOrigin || '*';
+
   // CORS Preflight
   if (request.method === 'OPTIONS') {
     return new Response(null, {
       status: 204,
       headers: {
-        'Access-Control-Allow-Origin': '*',
+        'Access-Control-Allow-Origin': allowedOrigin,
         'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-        'Access-Control-Allow-Headers': 'Content-Type, Authorization, x-student-email, x-student-phone, x-student-id, x-drm-key, x-admin-pin',
+        'Access-Control-Allow-Headers': 'Content-Type, Authorization, x-student-email, x-student-phone, x-student-id, x-drm-key, x-admin-pin, x-session-id',
+        ...(reqOrigin ? { 'Access-Control-Allow-Credentials': 'true' } : {}),
       },
     });
   }
@@ -49,6 +53,7 @@ async function handleRequest(request: Request): Promise<Response> {
     const studentEmail = (request.headers.get('x-student-email') || searchParams.get('email') || '').trim().toLowerCase();
     const studentPhone = (request.headers.get('x-student-phone') || searchParams.get('phone') || '').replace(/\D/g, '');
     const drmKey = (request.headers.get('x-drm-key') || searchParams.get('key') || '').trim().toUpperCase();
+    const clientSessionId = (request.headers.get('x-session-id') || searchParams.get('sessionId') || searchParams.get('session') || '').trim();
     const authHeader = request.headers.get('authorization') || '';
     const adminPinHeader = request.headers.get('x-admin-pin') || '';
 
@@ -147,6 +152,54 @@ async function handleRequest(request: Request): Promise<Response> {
       );
     }
 
+    // Check C: Server-Enforced Single Active Session Verification (No Concurrent Logins)
+    if (isAuthorized && !isTokenMatch && (studentEmail || studentPhone)) {
+      try {
+        let expectedSessionId = '';
+        const stdListRes = await fetch(
+          `https://firestore.googleapis.com/v1/projects/${FIREBASE_PROJECT_ID}/databases/(default)/documents/students?pageSize=100`,
+          { headers: { 'Accept': 'application/json' } }
+        );
+
+        if (stdListRes.ok) {
+          const stdData: any = await stdListRes.json();
+          const stdDocs = stdData.documents || [];
+          for (const sDoc of stdDocs) {
+            const sf = sDoc.fields || {};
+            const sEmail = (sf.email?.stringValue || '').trim().toLowerCase();
+            const sPhone = (sf.studentPhone?.stringValue || sf.phone?.stringValue || '').replace(/\D/g, '');
+            if (
+              (studentEmail && sEmail && (studentEmail === sEmail || studentEmail.replace(/[^a-z0-9]/g, '') === sEmail.replace(/[^a-z0-9]/g, ''))) ||
+              (studentPhone && sPhone && studentPhone === sPhone)
+            ) {
+              expectedSessionId = sf.activeSessionId?.stringValue || '';
+              break;
+            }
+          }
+        }
+
+        // If an activeSessionId is registered on server, reject if client's sessionId does not match
+        if (expectedSessionId && clientSessionId && clientSessionId !== expectedSessionId) {
+          return new Response(
+            JSON.stringify({
+              error: 'SESSION_INVALID',
+              message: 'Session expirée ou ouverte depuis un autre appareil.',
+              messageAr: 'تم تسجيل الخروج لأن حسابك فُتح من جهاز آخر.',
+            }),
+            {
+              status: 401,
+              headers: {
+                'Content-Type': 'application/json',
+                'Access-Control-Allow-Origin': '*',
+              },
+            }
+          );
+        }
+      } catch (sessCheckErr) {
+        console.warn('Notice verifying active session:', sessCheckErr);
+      }
+    }
+
     // 3. Resolve Private Storage URL
     let storageUrl = STATIC_BOOK_STORAGE_URLS[bookId] || '';
 
@@ -197,8 +250,13 @@ async function handleRequest(request: Request): Promise<Response> {
     responseHeaders.set('Cache-Control', 'no-store, no-cache, must-revalidate, private, max-age=0');
     responseHeaders.set('Pragma', 'no-cache');
     responseHeaders.set('Expires', '0');
-    responseHeaders.set('Access-Control-Allow-Origin', '*');
+    responseHeaders.set('Access-Control-Allow-Origin', allowedOrigin);
     responseHeaders.set('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+    responseHeaders.set('Access-Control-Allow-Headers', 'Content-Type, Authorization, x-student-email, x-student-phone, x-student-id, x-drm-key, x-admin-pin, x-session-id');
+    if (reqOrigin) {
+      responseHeaders.set('Access-Control-Allow-Credentials', 'true');
+    }
+    responseHeaders.set('Accept-Ranges', 'bytes');
     responseHeaders.set('Content-Disposition', `inline; filename="academic_${bookId}.pdf"`);
     responseHeaders.set('X-Content-Type-Options', 'nosniff');
     responseHeaders.set('X-DRM-Auth', authReason);
