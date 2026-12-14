@@ -339,6 +339,42 @@ export const UserGuideAndTermsModal: React.FC<UserGuideAndTermsModalProps> = ({
                       : 'يحتفظ الأستاذ بكامل حقوقه المعنوية على مؤلفاته. وحفاظاً على حقوق الطلبة الذين حصلوا على تراخيص قراءة سارية، فإن حذف أي مقرر نهائياً محصور حصراً في إدارة المنصة بعد التنسيق الأكاديمي.'}
                   </p>
                 </div>
+
+                <div className="p-3.5 bg-stone-50 rounded-xl border border-stone-200">
+                  <h5 className="font-bold text-stone-900 mb-1">{lang === 'fr' ? 'Article 5 : Acquisition Volontaire de l\'Étudiant' : 'المادة 5 : حرية اقتناء الكتاب والغاية المعرفية'}</h5>
+                  <p>
+                    {lang === 'fr'
+                      ? 'L\'étudiant déclare et reconnaît acheter le livre de son plein gré afin d\'enrichir ses connaissances académiques.'
+                      : 'يقرّ الطالب بأنه يشتري الكتاب بمحض إرادته لإغناء معارفه العلمية والأكاديمية.'}
+                  </p>
+                </div>
+
+                <div className="p-3.5 bg-stone-50 rounded-xl border border-stone-200">
+                  <h5 className="font-bold text-stone-900 mb-1">{lang === 'fr' ? 'Article 6 : Sanction Légale de la Reproduction des Ouvrages' : 'المادة 6 : تجريم استنساخ الكتب وحماية حقوق المؤلف'}</h5>
+                  <p>
+                    {lang === 'fr'
+                      ? 'Toute reproduction, photocopie ou diffusion illicite des ouvrages constitue une infraction grave aux droits d\'auteur punie par la loi.'
+                      : 'استنساخ الكتب أو نسخها أو تداولها دون إذن يُعدّ مخالفة جسيمة لحقوق المؤلف يُعاقب عليها القانون.'}
+                  </p>
+                </div>
+
+                <div className="p-3.5 bg-stone-50 rounded-xl border border-stone-200">
+                  <h5 className="font-bold text-stone-900 mb-1">{lang === 'fr' ? 'Article 7 : Exonération Technique (Appareils, Réseau & Solde)' : 'المادة 7 : عدم مسؤولية المنصة عن الأعطاب التقنية والشبكة'}</h5>
+                  <p>
+                    {lang === 'fr'
+                      ? 'La plateforme n\'est pas responsable des pannes affectant les appareils électroniques, ni de la mauvaise couverture réseau ou de l\'épuisement du solde/forfait internet.'
+                      : 'المنصة غير مسؤولة عن الأعطاب التي تطال الأجهزة الإلكترونية أو سوء تغطية الشبكة أو نفاذ الرصيد.'}
+                  </p>
+                </div>
+
+                <div className="p-3.5 bg-stone-50 rounded-xl border border-stone-200">
+                  <h5 className="font-bold text-stone-900 mb-1">{lang === 'fr' ? 'Article 8 : Responsabilité Directe de l\'Auteur sur le Contenu' : 'المادة 8 : المسؤولية المباشرة للمؤلف عن محتوى الكتب'}</h5>
+                  <p>
+                    {lang === 'fr'
+                      ? 'Le contenu des ouvrages relève de la responsabilité directe et exclusive de son auteur ; la plateforme FAC en PDF n\'est pas responsable de leur contenu.'
+                      : 'محتوى الكتب مسؤولية مباشرة لصاحبه، والمنصة غير مسؤولة عن محتواه.'}
+                  </p>
+                </div>
               </div>
             </div>
           )}

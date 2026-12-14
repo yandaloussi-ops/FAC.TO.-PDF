@@ -1101,56 +1101,69 @@ export const MoroccanCheckoutModal: React.FC<MoroccanCheckoutModalProps> = ({
               </div>
 
               {/* Scrollable Contract Clauses */}
-              <div className="p-4 bg-stone-50 border border-stone-200 rounded-2xl max-h-60 overflow-y-auto space-y-3 text-xs text-stone-700 leading-relaxed">
+              <div className="p-4 bg-stone-50 border border-stone-200 rounded-2xl max-h-64 overflow-y-auto space-y-3 text-xs text-stone-700 leading-relaxed">
                 <div className="p-3 bg-white rounded-xl border border-stone-200/80">
                   <div className="font-bold text-stone-900 mb-1">
                     {isFr
-                      ? 'Article 1 — Licence de Lecture In-App Personnelle (DRM)'
-                      : 'البند 1 — طبيعة رخصة القراءة الرقمية المحمية (DRM)'}
+                      ? 'Article 1 — Acquisition Volontaire & Objectif Académique'
+                      : 'البند 1 — حرية الاقتناء والغاية المعرفية'}
                   </div>
                   <p>
                     {isFr
-                      ? 'L\'achat de cet ouvrage confère à l\'étudiant une licence nominative strictement personnelle pour une lecture sécurisée à l\'intérieur de l\'application FAC en PDF. Le téléchargement de fichier PDF brut, l\'impression et la capture d\'écran sont techniquement et légalement interdits.'
-                      : 'يمنح اقتناء هذا الكتاب للطالب ترخيصاً اسمياً وفردياً غير قابل للتفويت للمطالعة الآمنة داخل القارئ المشفر لمنصة FAC en PDF حصراً، مع منع التحميل الخام أو الطباعة أو تصوير الشاشة حفاظاً على حقوق المؤلف.'}
+                      ? 'L\'étudiant déclare et reconnaît acquérir cet ouvrage de son plein gré afin d\'enrichir ses connaissances académiques et scientifiques.'
+                      : 'يقرّ الطالب بأنه يشتري الكتاب بمحض إرادته الحرة لإغناء معارفه العلمية والأكاديمية.'}
                   </p>
                 </div>
 
                 <div className="p-3 bg-white rounded-xl border border-stone-200/80">
                   <div className="font-bold text-stone-900 mb-1">
                     {isFr
-                      ? 'Article 2 — Session Unique & Interdiction de Partage'
-                      : 'البند 2 — الجلسة الفردية ومنع تقاسم الحساب'}
+                      ? 'Article 2 — Protection des Droits d\'Auteur & Interdiction de Reproduction (DRM)'
+                      : 'البند 2 — حماية حقوق المؤلف وتجريم استنساخ الكتب (DRM)'}
                   </div>
                   <p>
                     {isFr
-                      ? 'Le compte étudiant est limité à une seule session active à la fois avec plafond mensuel de changement d\'appareil. Tout partage d\'identifiants entraîne la déconnexion automatique ou la suspension de la licence.'
-                      : 'يُفتح حساب الطالب في جلسة نشطة واحدة فقط مع سقف محدد لتغيير الجهاز. يُمنع تداول القن السري أو تقاسم الحساب مع الغير تفادياً لتعليق الرخصة.'}
+                      ? 'L\'achat confère une licence nominative personnelle de lecture in-app (session unique). Toute reproduction, copie, capture d\'écran ou diffusion des ouvrages constitue une violation grave des droits d\'auteur punie par la loi et entraîne la suspension immédiate du compte.'
+                      : 'يمنح اقتناء الكتاب ترخيصاً فردياً للمطالعة الآمنة داخل التطبيق حصراً (جلسة نشطة واحدة). ويُعدّ استنساخ الكتب أو تصويرها أو إعادة نشرها مخالفة جسيمة لحقوق المؤلف يُعاقب عليها القانون، وتؤدي فوراً إلى تعليق الحساب.'}
                   </p>
                 </div>
 
                 <div className="p-3 bg-white rounded-xl border border-stone-200/80">
                   <div className="font-bold text-stone-900 mb-1">
                     {isFr
-                      ? 'Article 3 — Modalités de Règlement & Activation'
-                      : 'البند 3 — مسطرة الأداء وتفعيل الكتاب في بروفايل الطالب'}
+                      ? 'Article 3 — Limitation de Responsabilité Technique'
+                      : 'البند 3 — حدود المسؤولية التقنية عن الأجهزة والشبكة'}
                   </div>
                   <p>
                     {isFr
-                      ? `Le règlement du tarif étudiant (${isActuallyFree ? '0 DH' : `${actualPrice} DH`}) s'effectue sur le compte officiel Cash Plus de la plateforme avec dépôt de la photo du reçu à l'étape suivante. L'ouvrage est débloqué dans votre "Profil Étudiant" dès validation du reçu par l'administration.`
-                      : `يُؤدّى واجب الاقتناء التفضيلي (${isActuallyFree ? 'مجاني' : `${actualPrice} درهم`}) عبر حساب Cash Plus الرسمي للمنصة مع إرفاق صورة الوصل الواضحة في لوحة الاقتناء الموالية، ويُفعَّل الكتاب مباشرة في "بروفايل الطالب" فور التحقق من الوصل.`}
+                      ? 'La plateforme FAC en PDF n\'est pas responsable des pannes ou dysfonctionnements affectant les appareils électroniques de l\'utilisateur, ni de la mauvaise couverture réseau ou de l\'épuisement du forfait/solde internet.'
+                      : 'المنصة غير مسؤولة عن الأعطاب التي تطال الأجهزة الإلكترونية الخاصة بالطالب، أو سوء تغطية الشبكة، أو نفاذ الرصيد (الإنترنت).'}
                   </p>
                 </div>
 
                 <div className="p-3 bg-white rounded-xl border border-stone-200/80">
                   <div className="font-bold text-stone-900 mb-1">
                     {isFr
-                      ? 'Article 4 — Protection des Données Personnelles (Loi 09-08 CNDP)'
-                      : 'البند 4 — حماية المعطيات الشخصية (القانون رقم 09-08 CNDP)'}
+                      ? 'Article 4 — Responsabilité Exclusive de l\'Auteur sur le Contenu'
+                      : 'البند 4 — مسؤولية المؤلف المباشرة عن محتوى الكتاب'}
                   </div>
                   <p>
                     {isFr
-                      ? 'Vos informations académiques et personnelles sont protégées et utilisées exclusivement pour la gestion de votre licence nominative et l\'accès à votre Profil Étudiant.'
-                      : 'تُحفظ بيانات الطالب المصرح بها في مطبوع الاشتراك بسرية تامة طبقاً للقانون 09-08، وتُستعمل حصراً لتوثيق الرخصة الاسمية وتمكين الطالب من الولوج لمقرراته.'}
+                      ? 'Le contenu scientifique, juridique et pédagogique des ouvrages relève de la responsabilité directe et exclusive de son auteur ; la plateforme FAC en PDF décline toute responsabilité quant au contenu des ouvrages publiés.'
+                      : 'محتوى الكتب والمطبوعات مسؤولية مباشرة لصاحبه (الأستاذ المؤلف)، والمنصة غير مسؤولة عن محتواها العلمي أو الفكري.'}
+                  </p>
+                </div>
+
+                <div className="p-3 bg-white rounded-xl border border-stone-200/80">
+                  <div className="font-bold text-stone-900 mb-1">
+                    {isFr
+                      ? 'Article 5 — Modalités de Règlement & Protection des Données (CNDP 09-08)'
+                      : 'البند 5 — مسطرة الأداء وحماية المعطيات الشخصية (القانون 09-08 CNDP)'}
+                  </div>
+                  <p>
+                    {isFr
+                      ? `Le règlement (${isActuallyFree ? '0 DH' : `${actualPrice} DH`}) s'effectue par virement bancaire mobile ou Cash Plus vers le compte officiel avec dépôt du reçu à l'étape suivante. Vos données sont protégées conformément à la loi 09-08 et réservées exclusivement à la gestion de votre licence.`
+                      : `يُؤدّى واجب الاقتناء (${isActuallyFree ? 'مجاني' : `${actualPrice} درهم`}) عبر التحويل البنكي من تطبيقات الهاتف أو Cash Plus إلى الحساب المعتمد مع إرفاق الوصل في اللوحة الموالية، وتُحفظ بيانات الطالب بسرية تامة وفق القانون 09-08 حصراً لتوثيق رخصته في بروفايل الطالب.`}
                   </p>
                 </div>
               </div>
