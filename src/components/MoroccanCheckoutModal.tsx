@@ -1330,48 +1330,34 @@ export const MoroccanCheckoutModal: React.FC<MoroccanCheckoutModalProps> = ({
                     </button>
                   </div>
 
-                  {/* Dynamic Certified RIB / Cash Plus Account Box (Adapts to Professor Direct vs Platform) */}
-                  <div className={`p-4 text-white rounded-2xl border shadow-md space-y-3 ${
-                    isDirectProfessorPayment
-                      ? 'bg-indigo-950 border-indigo-400/50'
-                      : 'bg-stone-950 border-amber-500/40'
-                  }`}>
+                  {/* Official Certified RIB / Cash Plus Account Box (Account number updates dynamically behind the scenes; student always sees unified platform branding) */}
+                  <div className="p-4 bg-stone-950 text-white rounded-2xl border border-amber-500/40 shadow-md space-y-3">
                     <div className="flex items-center justify-between gap-2 flex-wrap">
-                      <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold ${
-                        isDirectProfessorPayment
-                          ? 'bg-indigo-500/30 text-indigo-200 border border-indigo-400/40'
-                          : 'bg-amber-500/20 text-amber-300'
-                      }`}>
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-500/20 text-amber-300 text-[11px] font-bold">
                         <CreditCard className="w-3.5 h-3.5" />
-                        {isDirectProfessorPayment
-                          ? (isFr ? `Compte Direct de l'Auteur (${activePaymentHolder})` : `حساب الأستاذ المؤلف المعتمد (${activePaymentHolder})`)
-                          : (paymentChannel === 'bank_mobile'
-                            ? (isFr ? 'Virement Mobile vers RIB Plateforme (24 chiffres)' : 'التحويل البنكي إلى حساب المنصة المعتمد (RIB)')
-                            : (isFr ? 'Paiement Officiel Cash Plus Plateforme' : 'الأداء المعتمد عبر Cash Plus للمنصة'))}
+                        {paymentChannel === 'bank_mobile'
+                          ? isFr
+                            ? 'Virement Mobile vers RIB Certifié (24 chiffres)'
+                            : 'التحويل البنكي عبر تطبيق الهاتف إلى الحساب المعتمد (RIB)'
+                          : isFr
+                          ? 'Paiement Officiel Cash Plus'
+                          : 'الأداء المعتمد عبر Cash Plus'}
                       </span>
                       <span className="text-xs font-black text-emerald-400">
                         {isFr ? `Montant : ${actualPrice} DH` : `المبلغ المطلوب: ${actualPrice} درهم`}
                       </span>
                     </div>
 
-                    <div className={`p-3 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-2 ${
-                      isDirectProfessorPayment
-                        ? 'bg-indigo-900/70 border-indigo-400/30'
-                        : 'bg-stone-900 border-amber-500/30'
-                    }`}>
+                    <div className="p-3 bg-stone-900 rounded-xl border border-amber-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                       <div>
-                        <div className="text-[11px] text-stone-300 mb-0.5">
-                          {isDirectProfessorPayment
-                            ? (isFr
-                              ? `RIB / Compte de ${activePaymentHolder} (${activePaymentBank}) :`
-                              : `رقم حساب الأستاذ ${activePaymentHolder} (${activePaymentBank}):`)
-                            : (paymentChannel === 'bank_mobile'
-                              ? (isFr
-                                ? 'RIB Officiel de la Plateforme (24 chiffres — Toutes banques marocaines) :'
-                                : 'رقم الحساب المعتمد RIB للمنصة (24 رقماً — جميع الأبناك المغربية):')
-                              : (isFr
-                                ? 'N° de Compte Cash Plus Officiel :'
-                                : 'رقم حساب Cash Plus الرسمي للمنصة:'))}
+                        <div className="text-[11px] text-stone-400 mb-0.5">
+                          {paymentChannel === 'bank_mobile'
+                            ? isFr
+                              ? 'RIB Officiel de la Plateforme (24 chiffres — Toutes banques marocaines) :'
+                              : 'رقم الحساب المعتمد RIB للمنصة (24 رقماً — يقبل التحويل من جميع الأبناك المغربية):'
+                            : isFr
+                            ? 'N° de Compte Officiel de la Plateforme :'
+                            : 'رقم الحساب الرسمي المعتمد للمنصة:'}
                         </div>
                         <div
                           dir="ltr"
@@ -1401,17 +1387,13 @@ export const MoroccanCheckoutModal: React.FC<MoroccanCheckoutModalProps> = ({
                     </div>
 
                     <p className="text-[11px] text-stone-300 leading-relaxed">
-                      {isDirectProfessorPayment
-                        ? (isFr
-                          ? `Effectuez le transfert de ${actualPrice} DH vers le compte de l'enseignant ci-dessus, puis joignez la photo du reçu ci-dessous. L'administration validera et activera votre accès immédiatement.`
-                          : `قم بتحويل مبلغ ${actualPrice} درهم إلى حساب الأستاذ المؤلف أعلاه، ثم أرفق صورة الوصل أدناه ليتم تفعيل الكتاب من طرف الإدارة في بروفايلك فوراً.`)
-                        : (paymentChannel === 'bank_mobile'
-                          ? (isFr
-                            ? `Ouvrez votre application bancaire (CIH Mobile, Attijari Mobile, Pocket Bank, BMCE Direct, Barid Bank...), effectuez un virement de ${actualPrice} DH vers ce RIB (24 chiffres), puis joignez la capture d'écran du virement ci-dessous.`
-                            : `افتح تطبيق بنكك على الهاتف (CIH Mobile، التجاري، البنك الشعبي، BMCE، البريد بنك...)، قم بتحويل مبلغ ${actualPrice} درهم إلى رقم الحساب المعتمد RIB أعلاه، ثم أرفق لقطة شاشة (Capture) لوصل التحويل أدناه.`)
-                          : (isFr
-                            ? `Réglez ${actualPrice} DH dans n'importe quelle agence Cash Plus ou via l'application mobile Cash Plus, puis joignez la photo claire du reçu ci-dessous.`
-                            : `قم بأداء مبلغ ${actualPrice} درهم في أي وكالة Cash Plus أو عبر تطبيق Cash Plus على الهاتف، ثم أرفق صورة الوصل أدناه ليتم تفعيل الكتاب في بروفايلك.`))}
+                      {paymentChannel === 'bank_mobile'
+                        ? isFr
+                          ? `Ouvrez votre application bancaire (CIH Mobile, Attijari Mobile, Pocket Bank, BMCE Direct, Barid Bank...), effectuez un virement de ${actualPrice} DH vers ce RIB (24 chiffres), puis joignez la capture d'écran du virement ci-dessous.`
+                          : `افتح تطبيق بنكك على الهاتف (CIH Mobile، التجاري، البنك الشعبي، BMCE، البريد بنك...)، قم بتحويل مبلغ ${actualPrice} درهم إلى رقم الحساب المعتمد RIB أعلاه، ثم أرفق لقطة شاشة (Capture) لوصل التحويل أدناه.`
+                        : isFr
+                        ? `Réglez ${actualPrice} DH dans n'importe quelle agence Cash Plus ou via l'application mobile Cash Plus, puis joignez la photo claire du reçu ci-dessous.`
+                        : `قم بأداء مبلغ ${actualPrice} درهم في أي وكالة Cash Plus أو عبر تطبيق Cash Plus على الهاتف، ثم أرفق صورة الوصل أدناه ليتم تفعيل الكتاب في بروفايلك.`}
                     </p>
                   </div>
 
