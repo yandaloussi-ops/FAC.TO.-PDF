@@ -29,7 +29,7 @@ import {
   MessageCircle,
   Sparkles,
 } from 'lucide-react';
-import { Book, StudentProfile } from '../types';
+import { Book, StudentProfile, Professor } from '../types';
 import { UNIVERSITIES_DATABASE } from '../data/mockBooks';
 import {
   getStoredStudents,
@@ -61,6 +61,7 @@ interface MoroccanCheckoutModalProps {
     priceMAD?: number;
   };
   student?: StudentProfile | null;
+  professors?: Professor[];
   adminRib?: string;
   onClose: () => void;
   onSuccess?: (method: any, details: any, drmCode?: string) => void;
@@ -74,6 +75,7 @@ const CASH_PLUS_ACCOUNT = '835780030017922633209157';
 export const MoroccanCheckoutModal: React.FC<MoroccanCheckoutModalProps> = ({
   book,
   student,
+  professors = [],
   onClose,
   onSuccess,
   onSaveStudentProfile,
@@ -145,6 +147,27 @@ export const MoroccanCheckoutModal: React.FC<MoroccanCheckoutModalProps> = ({
   const isActuallyFree = Boolean((book as any)?.isFree && actualPrice === 0);
   const displayBookTitle = !isFr && (book as any)?.titleAr ? (book as any).titleAr : book.title;
 
+  // Dynamic Payment Recipient Resolution: Professor Direct 100% vs Platform Account
+  const normalizeAuthor = (s: string) =>
+    (s || '').toLowerCase().replace(/^pr\.?\s*/i, '').replace(/أ\.|ذ\.|د\./g, '').trim();
+  const bookAuthorNorm = normalizeAuthor((book as any)?.author || '');
+  const matchedProfessor =
+    professors.find((p) => {
+      const pNorm = normalizeAuthor(p.fullName);
+      return pNorm && bookAuthorNorm && (pNorm === bookAuthorNorm || bookAuthorNorm.includes(pNorm) || pNorm.includes(bookAuthorNorm));
+    }) || null;
+
+  const profDirectRib = (matchedProfessor?.directCollectionAccount || matchedProfessor?.bankRib || '').trim();
+  const isDirectProfessorPayment =
+    matchedProfessor?.collectionMode === 'professor_direct' && profDirectRib.length >= 6;
+  const activePaymentAccount = isDirectProfessorPayment ? profDirectRib : CASH_PLUS_ACCOUNT;
+  const activePaymentBank = isDirectProfessorPayment
+    ? matchedProfessor?.bankName || 'Banque / Cash Plus'
+    : 'Cash Plus / RIB Officiel FAC en PDF';
+  const activePaymentHolder = isDirectProfessorPayment
+    ? matchedProfessor?.fullName || (book as any)?.author || 'Professeur'
+    : 'FAC en PDF (حساب المنصة الرسمي)';
+
   const handleUniversityChange = (code: string) => {
     setSelectedUnivCode(code);
     const univ = UNIVERSITIES_DATABASE.find((u) => u.code === code);
@@ -155,7 +178,7 @@ export const MoroccanCheckoutModal: React.FC<MoroccanCheckoutModalProps> = ({
 
   const handleCopyCashPlus = async () => {
     try {
-      await navigator.clipboard.writeText(CASH_PLUS_ACCOUNT);
+      await navigator.clipboard.writeText(activePaymentAccount);
       setCopiedAccount(true);
       setTimeout(() => setCopiedAccount(false), 2500);
     } catch {
@@ -526,6 +549,9 @@ export const MoroccanCheckoutModal: React.FC<MoroccanCheckoutModalProps> = ({
         studentName: finalName,
         studentPhone: finalPhone,
         studentId: finalCne,
+        collectionMode: isDirectProfessorPayment ? 'professor_direct' : 'platform',
+        recipientAccount: activePaymentAccount,
+        recipientLabel: activePaymentHolder,
         contractAccepted: true,
         contractAcceptedAt: new Date().toISOString(),
         deviceId: null,
@@ -554,6 +580,10 @@ export const MoroccanCheckoutModal: React.FC<MoroccanCheckoutModalProps> = ({
         studentPhone: finalPhone,
         studentId: finalCne,
         paymentMethod: paymentMethodLabel,
+        collectionMode: isDirectProfessorPayment ? 'professor_direct' : 'platform',
+        recipientAdminRib: activePaymentAccount,
+        recipientLabel: activePaymentHolder,
+        professorName: matchedProfessor?.fullName || (book as any)?.author || '',
         receiptUrl,
         drmKey: generatedDrmKey,
         contractAccepted: true,
@@ -602,6 +632,7 @@ export const MoroccanCheckoutModal: React.FC<MoroccanCheckoutModalProps> = ({
           `📧 البريد الإلكتروني: ${finalEmail}\n` +
           `💰 المبلغ المؤدى: ${actualPrice} درهم\n` +
           `💳 طريقة الدفع: ${paymentMethodLabel}\n` +
+          `🏦 الحساب المستفيد: ${isDirectProfessorPayment ? `حساب الأستاذ المباشر (${activePaymentHolder})` : 'حساب المنصة الرسمي'}\n` +
           `🧾 رابط صورة الوصل:\n${receiptUrl}`
       );
       const waLink = `https://api.whatsapp.com/send?phone=${cleanAdminPhone}&text=${textMessage}`;
@@ -1299,40 +1330,54 @@ export const MoroccanCheckoutModal: React.FC<MoroccanCheckoutModalProps> = ({
                     </button>
                   </div>
 
-                  {/* Official Certified RIB / Cash Plus Account Box */}
-                  <div className="p-4 bg-stone-950 text-white rounded-2xl border border-amber-500/40 shadow-md space-y-3">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-500/20 text-amber-300 text-[11px] font-bold">
+                  {/* Dynamic Certified RIB / Cash Plus Account Box (Adapts to Professor Direct vs Platform) */}
+                  <div className={`p-4 text-white rounded-2xl border shadow-md space-y-3 ${
+                    isDirectProfessorPayment
+                      ? 'bg-indigo-950 border-indigo-400/50'
+                      : 'bg-stone-950 border-amber-500/40'
+                  }`}>
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold ${
+                        isDirectProfessorPayment
+                          ? 'bg-indigo-500/30 text-indigo-200 border border-indigo-400/40'
+                          : 'bg-amber-500/20 text-amber-300'
+                      }`}>
                         <CreditCard className="w-3.5 h-3.5" />
-                        {paymentChannel === 'bank_mobile'
-                          ? isFr
-                            ? 'Virement Mobile vers RIB Certifié (24 chiffres)'
-                            : 'التحويل البنكي عبر تطبيق الهاتف إلى الحساب المعتمد (RIB)'
-                          : isFr
-                          ? 'Paiement Officiel Cash Plus'
-                          : 'الأداء المعتمد عبر Cash Plus'}
+                        {isDirectProfessorPayment
+                          ? (isFr ? `Compte Direct de l'Auteur (${activePaymentHolder})` : `حساب الأستاذ المؤلف المعتمد (${activePaymentHolder})`)
+                          : (paymentChannel === 'bank_mobile'
+                            ? (isFr ? 'Virement Mobile vers RIB Plateforme (24 chiffres)' : 'التحويل البنكي إلى حساب المنصة المعتمد (RIB)')
+                            : (isFr ? 'Paiement Officiel Cash Plus Plateforme' : 'الأداء المعتمد عبر Cash Plus للمنصة'))}
                       </span>
                       <span className="text-xs font-black text-emerald-400">
                         {isFr ? `Montant : ${actualPrice} DH` : `المبلغ المطلوب: ${actualPrice} درهم`}
                       </span>
                     </div>
 
-                    <div className="p-3 bg-stone-900 rounded-xl border border-amber-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div className={`p-3 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-2 ${
+                      isDirectProfessorPayment
+                        ? 'bg-indigo-900/70 border-indigo-400/30'
+                        : 'bg-stone-900 border-amber-500/30'
+                    }`}>
                       <div>
-                        <div className="text-[11px] text-stone-400 mb-0.5">
-                          {paymentChannel === 'bank_mobile'
-                            ? isFr
-                              ? 'RIB Officiel de la Plateforme (24 chiffres — Toutes banques marocaines) :'
-                              : 'رقم الحساب المعتمد RIB (24 رقماً — يقبل التحويل من جميع الأبناك المغربية):'
-                            : isFr
-                            ? 'N° de Compte Cash Plus Officiel :'
-                            : 'رقم حساب Cash Plus الرسمي للمنصة:'}
+                        <div className="text-[11px] text-stone-300 mb-0.5">
+                          {isDirectProfessorPayment
+                            ? (isFr
+                              ? `RIB / Compte de ${activePaymentHolder} (${activePaymentBank}) :`
+                              : `رقم حساب الأستاذ ${activePaymentHolder} (${activePaymentBank}):`)
+                            : (paymentChannel === 'bank_mobile'
+                              ? (isFr
+                                ? 'RIB Officiel de la Plateforme (24 chiffres — Toutes banques marocaines) :'
+                                : 'رقم الحساب المعتمد RIB للمنصة (24 رقماً — جميع الأبناك المغربية):')
+                              : (isFr
+                                ? 'N° de Compte Cash Plus Officiel :'
+                                : 'رقم حساب Cash Plus الرسمي للمنصة:'))}
                         </div>
                         <div
                           dir="ltr"
                           className="font-mono font-black text-amber-400 text-sm sm:text-base tracking-wider select-all"
                         >
-                          {CASH_PLUS_ACCOUNT}
+                          {activePaymentAccount}
                         </div>
                       </div>
 
@@ -1356,14 +1401,39 @@ export const MoroccanCheckoutModal: React.FC<MoroccanCheckoutModalProps> = ({
                     </div>
 
                     <p className="text-[11px] text-stone-300 leading-relaxed">
-                      {paymentChannel === 'bank_mobile'
-                        ? isFr
-                          ? `Ouvrez votre application bancaire (CIH Mobile, Attijari Mobile, Pocket Bank, BMCE Direct, Barid Bank...), effectuez un virement de ${actualPrice} DH vers ce RIB (24 chiffres), puis joignez la capture d'écran du virement ci-dessous.`
-                          : `افتح تطبيق بنكك على الهاتف (CIH Mobile، التجاري، البنك الشعبي، BMCE، البريد بنك...)، قم بتحويل مبلغ ${actualPrice} درهم إلى رقم الحساب المعتمد RIB أعلاه، ثم أرفق لقطة شاشة (Capture) لوصل التحويل أدناه.`
-                        : isFr
-                        ? `Réglez ${actualPrice} DH dans n'importe quelle agence Cash Plus ou via l'application mobile Cash Plus, puis joignez la photo claire du reçu ci-dessous.`
-                        : `قم بأداء مبلغ ${actualPrice} درهم في أي وكالة Cash Plus أو عبر تطبيق Cash Plus على الهاتف، ثم أرفق صورة الوصل أدناه ليتم تفعيل الكتاب في بروفايلك.`}
+                      {isDirectProfessorPayment
+                        ? (isFr
+                          ? `Effectuez le transfert de ${actualPrice} DH vers le compte de l'enseignant ci-dessus, puis joignez la photo du reçu ci-dessous. L'administration validera et activera votre accès immédiatement.`
+                          : `قم بتحويل مبلغ ${actualPrice} درهم إلى حساب الأستاذ المؤلف أعلاه، ثم أرفق صورة الوصل أدناه ليتم تفعيل الكتاب من طرف الإدارة في بروفايلك فوراً.`)
+                        : (paymentChannel === 'bank_mobile'
+                          ? (isFr
+                            ? `Ouvrez votre application bancaire (CIH Mobile, Attijari Mobile, Pocket Bank, BMCE Direct, Barid Bank...), effectuez un virement de ${actualPrice} DH vers ce RIB (24 chiffres), puis joignez la capture d'écran du virement ci-dessous.`
+                            : `افتح تطبيق بنكك على الهاتف (CIH Mobile، التجاري، البنك الشعبي، BMCE، البريد بنك...)، قم بتحويل مبلغ ${actualPrice} درهم إلى رقم الحساب المعتمد RIB أعلاه، ثم أرفق لقطة شاشة (Capture) لوصل التحويل أدناه.`)
+                          : (isFr
+                            ? `Réglez ${actualPrice} DH dans n'importe quelle agence Cash Plus ou via l'application mobile Cash Plus, puis joignez la photo claire du reçu ci-dessous.`
+                            : `قم بأداء مبلغ ${actualPrice} درهم في أي وكالة Cash Plus أو عبر تطبيق Cash Plus على الهاتف، ثم أرفق صورة الوصل أدناه ليتم تفعيل الكتاب في بروفايلك.`))}
                     </p>
+                  </div>
+
+                  {/* Customer Service & Orientation Support Strip */}
+                  <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl flex items-center justify-between gap-2 text-xs">
+                    <div className="flex items-center gap-2 text-emerald-950 font-bold">
+                      <Phone className="w-4 h-4 text-emerald-700 shrink-0" />
+                      <span>
+                        {isFr
+                          ? 'Service Client & Orientation (Aide au paiement) :'
+                          : 'مصلحة الزبناء للإرشاد والتوجيه:'}
+                      </span>
+                    </div>
+                    <a
+                      href="https://wa.me/212645987915"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      dir="ltr"
+                      className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white font-mono font-black rounded-lg text-xs transition-colors shrink-0"
+                    >
+                      06 45 98 79 15
+                    </a>
                   </div>
 
                   {/* Pre-filled Subscriber Summary Badge (Zero duplicate typing!) */}

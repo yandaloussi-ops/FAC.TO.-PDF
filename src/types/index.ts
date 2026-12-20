@@ -127,9 +127,12 @@ export interface Professor {
   paidAmountMAD: number;
   pendingPayoutMAD: number;
   pinCode?: string;
+  phone?: string;
   specialty?: string;
   module?: string;
   status?: 'active' | 'suspended';
+  collectionMode?: 'platform' | 'professor_direct';
+  directCollectionAccount?: string;
 }
 
 export interface DRMAccessLicense {
@@ -157,6 +160,7 @@ export interface PayoutTransaction {
   reference: string;
   date: string;
   status: 'completed' | 'processing';
+  direction?: 'platform_to_prof' | 'prof_to_platform';
 }
 
 export interface FacultyItem {
@@ -275,6 +279,9 @@ export interface PaymentOrder {
   paymentMethod: MoroccanPaymentMethod;
   paymentDetails?: PaymentDetails;
   recipientAdminRib: string;
+  collectionMode?: 'platform' | 'professor_direct';
+  recipientLabel?: string;
+  professorName?: string;
   date: string;
   status: 'encaisse_succes' | 'en_attente';
   drmKeyGenerated: string;

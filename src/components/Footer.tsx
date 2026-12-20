@@ -27,17 +27,34 @@ export const Footer: React.FC<FooterProps> = ({ lang, onOpenDataProtectionModal,
                 ? 'Plateforme numérique pour l\'accès sécurisé aux polycopiés et manuels universitaires. Consultation exclusive in-app pour garantir les droits des auteurs et des universités.'
                 : 'المنصة الرقمية الموحدة للقراءة الآمنة للمحاضرات والكتب الجامعية. حماية ملكية فكرية متطورة بدون روابط تحميل.'}
             </p>
-            {/* Official Platform Gmail (Point 2) */}
-            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-stone-950/80 border border-stone-700/80 text-xs">
-              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-              <span className="text-stone-400">{lang === 'fr' ? 'Contact Officiel :' : 'البريد الرسمي للتطبيق:'}</span>
-              <a
-                href={`mailto:fac.en.pdf.maroc@gmail.com`}
-                className="font-mono font-bold text-amber-400 hover:text-amber-300 transition-colors"
-                dir="ltr"
-              >
-                fac.en.pdf.maroc@gmail.com
-              </a>
+            {/* Official Platform Gmail & Customer Service Phone */}
+            <div className="flex flex-wrap items-center gap-2.5">
+              <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-stone-950/80 border border-stone-700/80 text-xs">
+                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                <span className="text-stone-400">{lang === 'fr' ? 'Contact Officiel :' : 'البريد الرسمي للتطبيق:'}</span>
+                <a
+                  href={`mailto:fac.en.pdf.maroc@gmail.com`}
+                  className="font-mono font-bold text-amber-400 hover:text-amber-300 transition-colors"
+                  dir="ltr"
+                >
+                  fac.en.pdf.maroc@gmail.com
+                </a>
+              </div>
+
+              <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-emerald-950/70 border border-emerald-700/70 text-xs">
+                <span className="text-emerald-300 font-bold">
+                  {lang === 'fr' ? '📞 Service Client & Orientation :' : '📞 مصلحة الزبناء للإرشاد والتوجيه:'}
+                </span>
+                <a
+                  href="https://wa.me/212645987915"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-mono font-black text-white hover:text-emerald-300 transition-colors"
+                  dir="ltr"
+                >
+                  06 45 98 79 15
+                </a>
+              </div>
             </div>
           </div>
 

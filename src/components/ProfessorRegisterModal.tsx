@@ -55,7 +55,8 @@ export const ProfessorRegisterModal: React.FC<ProfessorRegisterModalProps> = ({
 
   // Notification of added structure
   const [structureAddedNotice, setStructureAddedNotice] = useState<string | null>(null);
-  const [bankRib, setBankRib] = useState('011 780 0000 0000 0000 0000 00');
+  const [collectionMode, setCollectionMode] = useState<'platform' | 'professor_direct'>('platform');
+  const [bankRib, setBankRib] = useState('');
   const [bankName, setBankName] = useState('Attijariwafa Bank');
   const [phone, setPhone] = useState('');
   const [pinCode, setPinCode] = useState('');
@@ -177,6 +178,9 @@ export const ProfessorRegisterModal: React.FC<ProfessorRegisterModalProps> = ({
       module: finalModule,
       bankRib: bankRib.trim(),
       bankName: bankName.trim(),
+      phone: phone.trim() || undefined,
+      collectionMode,
+      directCollectionAccount: collectionMode === 'professor_direct' ? bankRib.trim() : undefined,
       royaltyPercentage: 80, // Default 80% to professor, 20% platform share
       totalSalesCount: 0,
       totalEarningsMAD: 0,
@@ -584,34 +588,102 @@ saveProfessorToFirestore(newProf);
               />
             </div>
 
-            {/* Bank details for Royalties Payouts */}
-            <div className="p-4 bg-stone-50 border border-stone-200 rounded-2xl space-y-3">
-              <div className="font-bold text-stone-800 flex items-center justify-between">
+            {/* Step-by-step Clear Collection Mode & Bank Details */}
+            <div className="p-4 bg-stone-50 border border-stone-200 rounded-2xl space-y-3.5">
+              <div className="font-bold text-stone-900 flex items-center justify-between flex-wrap gap-2">
                 <div className="flex items-center gap-2">
                   <CreditCard className="w-4 h-4 text-emerald-600" />
-                  <span>{lang === 'fr' ? 'Coordonnées Bancaires pour les Droits d\'Auteur' : 'الحساب البنكي لتحويل مستحقات حقوق التأليف (RIB)'}</span>
+                  <span>
+                    {lang === 'fr'
+                      ? 'Mode d\'Encaissement & Compte Bancaire (Très Simple)'
+                      : 'طريقة تحصيل ثمن الكتب والحساب البنكي (بكل وضوح وبساطة)'}
+                  </span>
                 </div>
-                <span className="text-[11px] font-bold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-md">
-                  {lang === 'fr' ? 'Droits d\'Auteur Rémunérés' : 'مستحقات مؤلف محفوظة'}
+                <span className="text-[11px] font-bold text-emerald-800 bg-emerald-100 px-2.5 py-0.5 rounded-full">
+                  {lang === 'fr' ? '80% Professeur · 20% Plateforme' : '80% للأستاذ · 20% للمنصة'}
                 </span>
               </div>
 
+              {/* 2-Card Clear Choice */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  onClick={() => setCollectionMode('platform')}
+                  className={`p-3.5 rounded-2xl border-2 text-right transition-all cursor-pointer ${
+                    collectionMode === 'platform'
+                      ? 'border-emerald-600 bg-emerald-50/90 shadow-sm'
+                      : 'border-stone-200 bg-white hover:border-stone-300'
+                  }`}
+                >
+                  <div className="flex items-center justify-between mb-1.5">
+                    <span className={`text-xs font-black ${collectionMode === 'platform' ? 'text-emerald-900' : 'text-stone-800'}`}>
+                      {lang === 'fr' ? '1. Compte de la Plateforme (Recommandé)' : '1. التحصيل عبر حساب المنصة (الأسهل)'}
+                    </span>
+                    <span className={`w-4 h-4 rounded-full border-2 flex items-center justify-center ${
+                      collectionMode === 'platform' ? 'border-emerald-600 bg-emerald-600' : 'border-stone-300'
+                    }`}>
+                      {collectionMode === 'platform' && <span className="w-1.5 h-1.5 rounded-full bg-white" />}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-stone-600 leading-relaxed">
+                    {lang === 'fr'
+                      ? 'Les étudiants paient sur le compte de la plateforme, et la plateforme vous vire automatiquement 80% nets sur votre RIB.'
+                      : 'الطلبة يؤدون في حساب المنصة، وتقوم المنصة بتحويل نصيبك الصافي (80%) مباشرة إلى حسابك البنكي.'}
+                  </p>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setCollectionMode('professor_direct')}
+                  className={`p-3.5 rounded-2xl border-2 text-right transition-all cursor-pointer ${
+                    collectionMode === 'professor_direct'
+                      ? 'border-indigo-600 bg-indigo-50/90 shadow-sm'
+                      : 'border-stone-200 bg-white hover:border-stone-300'
+                  }`}
+                >
+                  <div className="flex items-center justify-between mb-1.5">
+                    <span className={`text-xs font-black ${collectionMode === 'professor_direct' ? 'text-indigo-900' : 'text-stone-800'}`}>
+                      {lang === 'fr' ? '2. Votre Compte Direct (100% → 20%)' : '2. التحصيل المباشر لحسابك (100%)'}
+                    </span>
+                    <span className={`w-4 h-4 rounded-full border-2 flex items-center justify-center ${
+                      collectionMode === 'professor_direct' ? 'border-indigo-600 bg-indigo-600' : 'border-stone-300'
+                    }`}>
+                      {collectionMode === 'professor_direct' && <span className="w-1.5 h-1.5 rounded-full bg-white" />}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-stone-600 leading-relaxed">
+                    {lang === 'fr'
+                      ? 'Votre RIB s\'affiche aux étudiants : vous recevez 100% directement, puis vous transférez 20% à la plateforme.'
+                      : 'يظهر رقم حسابك للطلبة في لوحة الأداء: تستقبل 100% مباشرة، ثم تحوّل نصيب المنصة (20%) لاحقاً.'}
+                  </p>
+                </button>
+              </div>
+
+              {collectionMode === 'professor_direct' && (
+                <div className="p-2.5 bg-indigo-100/70 border border-indigo-200 rounded-xl text-[11px] text-indigo-950 font-semibold leading-relaxed">
+                  {lang === 'fr'
+                    ? '💡 Important : Votre RIB ci-dessous sera affiché aux étudiants pour l\'achat de vos livres. L\'administration reste chargée d\'activer l\'accès étudiant dès réception du reçu.'
+                    : '💡 تنبيه واضح: سيظهر رقم الحساب الذي تدخله أدناه تلقائياً للطلبة عند اقتناء كتبك. وتبقى الإدارة هي المكلفة بتفعيل الكتاب للطالب فور توصله بالوصل.'}
+                </div>
+              )}
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[11px] font-semibold text-stone-600 mb-1">
-                    {lang === 'fr' ? 'Banque Domiciliataire' : 'اسم البنك'}
+                  <label className="block text-[11px] font-semibold text-stone-700 mb-1">
+                    {lang === 'fr' ? 'Banque Domiciliataire / Cash Plus' : 'اسم البنك أو الوكالة'}
                   </label>
                   <select
                     value={bankName}
                     onChange={(e) => setBankName(e.target.value)}
-                    className="w-full p-2 border border-stone-300 rounded-lg text-xs bg-white"
+                    className="w-full p-2.5 border border-stone-300 rounded-xl text-xs bg-white"
                   >
                     <option value="Attijariwafa Bank">Attijariwafa Bank / التجاري وفا بنك</option>
                     <option value="Banque Populaire (BP)">Banque Populaire / البنك الشعبي</option>
                     <option value="Bank of Africa (BMCE)">Bank of Africa (BMCE) / بنك أوف أفريقيا</option>
                     <option value="Al Barid Bank">Al Barid Bank / البريد بنك</option>
-                    <option value="Crédit du Maroc (CDM)">Crédit du Maroc / مصرف المغرب</option>
                     <option value="CIH Bank">CIH Bank / بنك القرض العقاري والسياحي</option>
+                    <option value="Cash Plus">Cash Plus / كاش بلوس</option>
+                    <option value="Crédit du Maroc (CDM)">Crédit du Maroc / مصرف المغرب</option>
                     <option value="Société Générale Maroc">Société Générale Maroc / الشركة العامة</option>
                     <option value="BMCI">BMCI / البنك المغربي للتجارة والصناعة</option>
                     <option value="Crédit Agricole du Maroc (CAM)">Crédit Agricole / القرض الفلاحي للمغرب</option>
@@ -623,8 +695,10 @@ saveProfessorToFirestore(newProf);
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-semibold text-stone-600 mb-1">
-                    {lang === 'fr' ? 'RIB Bancaire (24 chiffres)' : 'رقم الحساب البنكي (24 رقماً)'}
+                  <label className="block text-[11px] font-semibold text-stone-700 mb-1">
+                    {collectionMode === 'professor_direct'
+                      ? (lang === 'fr' ? 'Votre RIB / Compte affiché aux étudiants (24 chiffres) *' : 'رقم حسابك (RIB) الذي سيظهر للطلبة للتحويل (24 رقماً) *')
+                      : (lang === 'fr' ? 'Votre RIB pour recevoir vos 80% (24 chiffres) *' : 'رقم حسابك البنكي لاستلام 80% (24 رقماً) *')}
                   </label>
                   <input
                     type="text"
@@ -632,7 +706,8 @@ saveProfessorToFirestore(newProf);
                     value={bankRib}
                     onChange={(e) => setBankRib(e.target.value)}
                     placeholder="011 780 0000000000000000 00"
-                    className="w-full p-2 border border-stone-300 rounded-lg text-xs font-mono bg-white"
+                    dir="ltr"
+                    className="w-full p-2.5 border border-stone-300 rounded-xl text-xs font-mono bg-white"
                   />
                 </div>
               </div>

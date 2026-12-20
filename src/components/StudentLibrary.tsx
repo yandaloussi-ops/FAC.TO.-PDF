@@ -243,6 +243,27 @@ export const StudentLibrary: React.FC<StudentLibraryProps> = ({
         </div>
       )}
 
+      {/* Customer Support & Orientation Strip */}
+      <div className="mb-5 p-3.5 bg-emerald-50 border border-emerald-200 rounded-2xl flex flex-wrap items-center justify-between gap-2 text-xs shadow-xs">
+        <div className="flex items-center gap-2 text-emerald-950 font-bold">
+          <span className="text-base">📞</span>
+          <span>
+            {lang === 'fr'
+              ? 'Service Client & Orientation (Aide, inscription, activation) :'
+              : 'مصلحة الزبناء للإرشاد والتوجيه (المساعدة في التسجيل، الاقتناء والتفعيل):'}
+          </span>
+        </div>
+        <a
+          href="https://wa.me/212645987915"
+          target="_blank"
+          rel="noopener noreferrer"
+          dir="ltr"
+          className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-mono font-black rounded-xl text-xs transition-colors shadow-xs"
+        >
+          06 45 98 79 15
+        </a>
+      </div>
+
       {/* Student Academic Identity Card or Guest Lock Card */}
       {!isStudentRegistered(student) ? (
         <div className="mb-8 bg-stone-900 border-2 border-amber-500/40 rounded-3xl p-6 sm:p-8 text-center shadow-xl">

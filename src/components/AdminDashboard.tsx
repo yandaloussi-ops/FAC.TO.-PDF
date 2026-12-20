@@ -1213,6 +1213,75 @@ export const AdminDashboard: React.FC<{
       </div>
 
       {/* =====================================================================
+          PENDING ACTIVATION ALERT BANNER (Shows Professor + Book needing activation)
+         ===================================================================== */}
+      {(() => {
+        const pendingOps = unifiedOperations.filter(
+          (op: any) => op.status === 'pending' || op.status === 'en_attente'
+        );
+        if (pendingOps.length === 0) return null;
+        return (
+          <div className="mb-5 p-4 bg-gradient-to-r from-rose-50 via-amber-50 to-amber-50 border-2 border-rose-300 rounded-2xl shadow-sm">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-2.5">
+              <div className="flex items-center gap-2.5">
+                <span className="w-3 h-3 rounded-full bg-rose-600 animate-ping shrink-0" />
+                <h3 className="text-sm font-black text-rose-950">
+                  {isAr
+                    ? `🔔 تنبيه تفعيل عاجل: يوجد ${pendingOps.length} طلب(ات) بانتظار تفعيل الكتاب`
+                    : `🔔 Alerte Activation : ${pendingOps.length} commande(s) en attente d'activation`}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab('unified_ops');
+                  setOpStatusFilter('pending');
+                }}
+                className="px-3.5 py-1.5 bg-rose-600 hover:bg-rose-700 text-white text-xs font-black rounded-xl shadow-xs cursor-pointer transition-colors shrink-0"
+              >
+                {isAr ? 'فتح طلبات التفعيل المعلقة ←' : 'Voir les activations en attente →'}
+              </button>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {pendingOps.slice(0, 8).map((op: any) => {
+                const isDirect = op.collectionMode === 'professor_direct';
+                return (
+                  <button
+                    key={op.id}
+                    type="button"
+                    onClick={() => {
+                      setActiveTab('unified_ops');
+                      setOpStatusFilter('pending');
+                    }}
+                    className={`px-3 py-1.5 rounded-xl border text-[11px] font-bold flex items-center gap-2 cursor-pointer transition-all hover:shadow-xs ${
+                      isDirect
+                        ? 'bg-indigo-50 border-indigo-300 text-indigo-950'
+                        : 'bg-white border-amber-300 text-stone-900'
+                    }`}
+                  >
+                    <span className={`px-1.5 py-0.5 rounded-md text-[10px] font-black ${
+                      isDirect ? 'bg-indigo-600 text-white' : 'bg-emerald-600 text-white'
+                    }`}>
+                      {isDirect ? (isAr ? 'حساب الأستاذ' : 'Compte Prof') : (isAr ? 'حساب المنصة' : 'Plateforme')}
+                    </span>
+                    <span className="truncate max-w-[220px]">
+                      📘 {op.bookTitle || 'Livre'} — 👨‍🏫 {op.bookAuthor || op.professorName || 'الأستاذ'}
+                    </span>
+                    <span className="text-stone-500">({op.studentName || op.studentEmail})</span>
+                  </button>
+                );
+              })}
+              {pendingOps.length > 8 && (
+                <span className="text-[11px] font-bold text-rose-700 self-center">
+                  +{pendingOps.length - 8} {isAr ? 'أخرى...' : 'autres...'}
+                </span>
+              )}
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* =====================================================================
           NAVIGATION TABS (MERGED DRM + COMMERCIAL INTO ONE SINGLE TAB!)
          ===================================================================== */}
       <div className="flex gap-2 mb-6 overflow-x-auto pb-2 border-b border-stone-300">
@@ -1317,6 +1386,21 @@ export const AdminDashboard: React.FC<{
               </button>
             </div>
 
+            {/* Color Legend: Professor Direct 100% vs Platform Account */}
+            <div className="flex flex-wrap items-center gap-3 p-3 bg-stone-50 border border-stone-200 rounded-xl text-xs">
+              <span className="font-black text-stone-700">
+                {isAr ? 'دليل الألوان (نمط التحصيل):' : 'Légende des modes d\'encaissement :'}
+              </span>
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-indigo-100 text-indigo-900 border border-indigo-300 font-bold">
+                <span className="w-2.5 h-2.5 rounded-full bg-indigo-600" />
+                {isAr ? 'بنفسجي: تحصيل مباشر لحساب الأستاذ (100%) — مدين للمنصة بـ 20%' : 'Violet : Compte Direct Prof (100%) — Doit 20% à la Plateforme'}
+              </span>
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-900 border border-emerald-300 font-bold">
+                <span className="w-2.5 h-2.5 rounded-full bg-emerald-600" />
+                {isAr ? 'أخضر: تحصيل عبر حساب المنصة — المنصة تحوّل له 80%' : 'Vert : Compte Plateforme — Plateforme vire 80% au Prof'}
+              </span>
+            </div>
+
             {professorAccountingTree.length === 0 ? (
               <div className="py-12 text-center text-stone-400 text-xs">
                 {isAr ? 'لا يوجد أساتذة مسجلون حالياً.' : 'Aucun enseignant enregistré.'}
@@ -1327,14 +1411,19 @@ export const AdminDashboard: React.FC<{
                   const p = node.professor;
                   const isProfExpanded = Boolean(expandedProfIds[p.id]);
                   const isSuspended = p.status === 'suspended';
+                  const isDirectMode = p.collectionMode === 'professor_direct';
 
                   return (
                     <div
                       key={p.id}
                       className={`rounded-2xl border-2 transition-all overflow-hidden ${
-                        isProfExpanded
-                          ? 'border-amber-400 shadow-md bg-white'
-                          : 'border-stone-200 hover:border-amber-300 bg-stone-50/40'
+                        isDirectMode
+                          ? isProfExpanded
+                            ? 'border-indigo-500 shadow-md bg-white'
+                            : 'border-indigo-300 hover:border-indigo-400 bg-indigo-50/30'
+                          : isProfExpanded
+                            ? 'border-emerald-500 shadow-md bg-white'
+                            : 'border-emerald-200 hover:border-emerald-400 bg-emerald-50/20'
                       }`}
                     >
                       {/* LEVEL 1: PROFESSOR SUMMARY ROW */}
@@ -1360,10 +1449,25 @@ export const AdminDashboard: React.FC<{
                                 {p.fullName}
                               </h3>
                               <span
+                                className={`px-2.5 py-0.5 rounded-full text-[10px] font-black border ${
+                                  isDirectMode
+                                    ? 'bg-indigo-100 text-indigo-900 border-indigo-300'
+                                    : 'bg-emerald-100 text-emerald-900 border-emerald-300'
+                                }`}
+                              >
+                                {isDirectMode
+                                  ? isAr
+                                    ? '🟣 حساب الأستاذ المباشر (100% ← 20% للمنصة)'
+                                    : '🟣 Compte Direct Prof (100% → 20% Plateforme)'
+                                  : isAr
+                                  ? '🟢 حساب المنصة (80% للأستاذ)'
+                                  : '🟢 Compte Plateforme (80% Prof)'}
+                              </span>
+                              <span
                                 className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
                                   isSuspended
                                     ? 'bg-amber-100 text-amber-800'
-                                    : 'bg-emerald-100 text-emerald-800'
+                                    : 'bg-stone-100 text-stone-700'
                                 }`}
                               >
                                 {isSuspended ? (isAr ? 'مجمّد' : 'Suspendu') : isAr ? 'نشط' : 'Actif'}
@@ -1408,12 +1512,18 @@ export const AdminDashboard: React.FC<{
                               {node.platformShareMAD.toFixed(2)} DH
                             </div>
                           </div>
-                          <div className="px-3 py-2 bg-emerald-50/70 rounded-xl border border-emerald-200">
-                            <div className="text-[10px] text-emerald-800 font-bold">
-                              {isAr ? 'المتبقي للصرف' : 'Reste à Virer'}
+                          <div className={`px-3 py-2 rounded-xl border ${
+                            isDirectMode
+                              ? 'bg-indigo-50/80 border-indigo-300'
+                              : 'bg-emerald-50/70 border-emerald-200'
+                          }`}>
+                            <div className={`text-[10px] font-bold ${isDirectMode ? 'text-indigo-900' : 'text-emerald-800'}`}>
+                              {isDirectMode
+                                ? (isAr ? 'مستحق للمنصة (20%)' : 'Dû à la Plateforme (20%)')
+                                : (isAr ? 'المتبقي للصرف للأستاذ' : 'Reste à Virer')}
                             </div>
-                            <div className="font-mono font-black text-emerald-800">
-                              {node.pendingMAD.toFixed(2)} DH
+                            <div className={`font-mono font-black ${isDirectMode ? 'text-indigo-900' : 'text-emerald-800'}`}>
+                              {(isDirectMode ? node.platformShareMAD : node.pendingMAD).toFixed(2)} DH
                             </div>
                           </div>
                         </div>
@@ -1445,12 +1555,20 @@ export const AdminDashboard: React.FC<{
                             type="button"
                             onClick={() => {
                               setPayoutModalProf(p);
-                              setPayoutAmount(Math.round(node.pendingMAD));
+                              setPayoutAmount(Math.round(isDirectMode ? node.platformShareMAD : node.pendingMAD));
                             }}
-                            className="px-2.5 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-lg font-bold flex items-center gap-1 cursor-pointer"
+                            className={`px-2.5 py-1.5 border rounded-lg font-bold flex items-center gap-1 cursor-pointer ${
+                              isDirectMode
+                                ? 'bg-indigo-600 hover:bg-indigo-700 text-white border-indigo-700'
+                                : 'bg-blue-50 hover:bg-blue-100 text-blue-700 border-blue-200'
+                            }`}
                           >
                             <DollarSign size={12} />
-                            <span>{isAr ? 'تسجيل تحويل' : 'Virer'}</span>
+                            <span>
+                              {isDirectMode
+                                ? (isAr ? 'تسجيل استلام 20% من الأستاذ' : 'Encaisser 20% du Prof')
+                                : (isAr ? 'تسجيل تحويل للأستاذ' : 'Virer')}
+                            </span>
                           </button>
 
                           {!p.isAutoDerived && (

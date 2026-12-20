@@ -1579,6 +1579,7 @@ export default function App() {
         <MoroccanCheckoutModal
           book={selectedBookForCheckout}
           student={student}
+          professors={professors}
           adminRib={adminCommercialAccount?.bankRib || ''}
           onClose={handleCloseCheckout}
           onSaveStudentProfile={(updated) => setStudent(updated)}

@@ -97,10 +97,13 @@ const [profPdfToast, setProfPdfToast] = useState<string | null>(null);
   const [publishedToast, setPublishedToast] = useState(false);
   const [payoutRequestedToast, setPayoutRequestedToast] = useState(false);
 
-  // RIB Editing State
+  // RIB & Collection Mode Editing State
   const [isEditingRib, setIsEditingRib] = useState(false);
   const [editedRib, setEditedRib] = useState(professor.bankRib);
   const [editedBankName, setEditedBankName] = useState(professor.bankName);
+  const [editedCollectionMode, setEditedCollectionMode] = useState<'platform' | 'professor_direct'>(
+    professor.collectionMode || 'platform'
+  );
   const [ribSavedToast, setRibSavedToast] = useState(false);
 
   // PIN Changing State (Requirement 10)
@@ -614,9 +617,21 @@ const [profPdfToast, setProfPdfToast] = useState<string | null>(null);
     setNoticeModuleName('');
   };
 
-  const handleSaveRib = () => {
-    if (onUpdateBankRib && editedRib.trim()) {
-      onUpdateBankRib(professor.id, editedRib.trim(), editedBankName);
+  const handleSaveRib = async () => {
+    if (editedRib.trim()) {
+      if (onUpdateBankRib) {
+        onUpdateBankRib(professor.id, editedRib.trim(), editedBankName);
+      }
+      try {
+        await updateDoc(doc(db, 'professors', professor.id), {
+          bankRib: editedRib.trim(),
+          bankName: editedBankName,
+          collectionMode: editedCollectionMode,
+          directCollectionAccount: editedCollectionMode === 'professor_direct' ? editedRib.trim() : '',
+        });
+      } catch (err) {
+        console.warn('Sync professor collectionMode notice:', err);
+      }
       setIsEditingRib(false);
       setRibSavedToast(true);
       setTimeout(() => setRibSavedToast(false), 3000);
@@ -1724,8 +1739,41 @@ const [profPdfToast, setProfPdfToast] = useState<string | null>(null);
                           </button>
                         </div>
                       ) : (
-                        <div className="text-xs font-mono text-stone-600 tracking-wider mt-0.5">
-                          {professor.bankRib}
+                        <div className="space-y-1 mt-0.5">
+                          <div className="text-xs font-mono text-stone-600 tracking-wider" dir="ltr">
+                            {professor.bankRib}
+                          </div>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                              editedCollectionMode === 'professor_direct'
+                                ? 'bg-indigo-100 text-indigo-800 border border-indigo-200'
+                                : 'bg-emerald-100 text-emerald-800 border border-emerald-200'
+                            }`}>
+                              {editedCollectionMode === 'professor_direct'
+                                ? (lang === 'fr' ? 'Encaissement direct 100% (Vous transférez 20%)' : 'تحصيل مباشر 100% إلى حسابك (تحوّل 20% للمنصة)')
+                                : (lang === 'fr' ? 'Encaissement via Plateforme (Vous recevez 80%)' : 'تحصيل عبر حساب المنصة (تستلم 80% صافية)')}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                const nextMode = editedCollectionMode === 'professor_direct' ? 'platform' : 'professor_direct';
+                                setEditedCollectionMode(nextMode);
+                                try {
+                                  await updateDoc(doc(db, 'professors', professor.id), {
+                                    collectionMode: nextMode,
+                                    directCollectionAccount: nextMode === 'professor_direct' ? (editedRib || professor.bankRib) : '',
+                                  });
+                                  setRibSavedToast(true);
+                                  setTimeout(() => setRibSavedToast(false), 2500);
+                                } catch (err) {
+                                  console.warn('Toggle collectionMode error:', err);
+                                }
+                              }}
+                              className="text-[10px] font-bold text-amber-700 hover:text-amber-900 underline cursor-pointer"
+                            >
+                              {lang === 'fr' ? 'Changer de mode' : 'تغيير طريقة التحصيل'}
+                            </button>
+                          </div>
                         </div>
                       )}
                     </div>
