@@ -145,6 +145,7 @@ const [profPdfToast, setProfPdfToast] = useState<string | null>(null);
   const [newBookFaculty, setNewBookFaculty] = useState<FacultyType>('droit');
   const [newBookFacultyLabel, setNewBookFacultyLabel] = useState(professor.faculty);
   const [newBookPriceMAD, setNewBookPriceMAD] = useState('45');
+  const [newBookPublicPriceMAD, setNewBookPublicPriceMAD] = useState('70');
   const [customCoverImage, setCustomCoverImage] = useState<string | null>(null);
   const [newBookCover, setNewBookCover] = useState<string>(
     generateDefaultCoverSvg('Cours Universitaire', professor.fullName, 'droit')
@@ -730,7 +731,7 @@ const [profPdfToast, setProfPdfToast] = useState<string | null>(null);
         edition: isArabicBook ? 'طبعة أكاديمية معتمدة ومحمية رقمياً' : 'Édition Académique Validée & In-App',
         totalPages: parsedPages,
         priceMAD: price,
-        publicPriceMAD: Math.round(price * 1.5),
+        publicPriceMAD: parseFloat(newBookPublicPriceMAD) || Math.round(price * 1.5),
         isFree: price <= 0,
         hasPdf: Boolean(uploadedPdfFile || storedPdfUrl),
         pdfUrl: storedPdfUrl,
@@ -2117,17 +2118,33 @@ const [profPdfToast, setProfPdfToast] = useState<string | null>(null);
                 </select>
               </div>
 
-              <div>
-                <label className="block text-xs font-bold text-stone-700 mb-1">
-                  {lang === 'fr' ? 'Prix d\'acquisition (DH)' : 'ثمن الاقتناء (درهم)'}
-                </label>
-                <input
-                  type="number"
-                  value={newBookPriceMAD}
-                  onChange={(e) => setNewBookPriceMAD(e.target.value)}
-                  placeholder="0 pour gratuit, ou 45 DH"
-                  className="w-full px-3 py-2 rounded-xl border border-stone-300 text-stone-900 focus:ring-2 focus:ring-emerald-500"
-                />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-stone-700 mb-1">
+                    {lang === 'fr' ? 'Prix Étudiant Subventionné (DH) *' : 'الثمن المدعم للطلبة (درهم) *'}
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={newBookPriceMAD}
+                    onChange={(e) => setNewBookPriceMAD(e.target.value)}
+                    placeholder="0 pour gratuit, ou 45 DH"
+                    className="w-full px-3 py-2 rounded-xl border border-emerald-300 bg-emerald-50/40 text-stone-900 font-bold focus:ring-2 focus:ring-emerald-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-stone-700 mb-1">
+                    {lang === 'fr' ? 'Prix de Vente Public (DH) *' : 'ثمن البيع للعموم (درهم) *'}
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={newBookPublicPriceMAD}
+                    onChange={(e) => setNewBookPublicPriceMAD(e.target.value)}
+                    placeholder="Ex: 70 DH"
+                    className="w-full px-3 py-2 rounded-xl border border-stone-300 text-stone-900 font-bold focus:ring-2 focus:ring-amber-500"
+                  />
+                </div>
               </div>
             </div>
 

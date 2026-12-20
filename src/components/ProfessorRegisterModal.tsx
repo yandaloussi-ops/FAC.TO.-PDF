@@ -63,6 +63,8 @@ export const ProfessorRegisterModal: React.FC<ProfessorRegisterModalProps> = ({
   const [confirmPinCode, setConfirmPinCode] = useState('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [proposedBookTitle, setProposedBookTitle] = useState('');
+  const [proposedStudentPrice, setProposedStudentPrice] = useState('35');
+  const [proposedPublicPrice, setProposedPublicPrice] = useState('55');
   const [isSuccess, setIsSuccess] = useState(false);
   const [termsAccepted, setTermsAccepted] = useState(true);
 
@@ -573,19 +575,50 @@ saveProfessorToFirestore(newProf);
               </div>
             )}
 
-            {/* Optional First Book / Lecture Note Proposal */}
-            <div>
-              <label className="block font-bold text-stone-800 mb-1 flex items-center gap-1">
-                <BookOpen className="w-3.5 h-3.5 text-amber-600" />
-                <span>{lang === 'fr' ? 'Titre de votre premier polycopié ou livre à publier (Optionnel)' : 'عنوان أول مطبوع أو كتاب ترغب بنشره في المنصة (اختياري)'}</span>
-              </label>
-              <input
-                type="text"
-                value={proposedBookTitle}
-                onChange={(e) => setProposedBookTitle(e.target.value)}
-                placeholder="Ex: Précis de Droit des Sociétés Commerciales (S4)"
-                className="w-full p-2.5 bg-stone-50 border border-stone-300 rounded-xl text-xs text-stone-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-500"
-              />
+            {/* Optional First Book / Lecture Note Proposal + Dual Pricing */}
+            <div className="p-3.5 bg-stone-50 border border-stone-200 rounded-2xl space-y-2.5">
+              <div>
+                <label className="block font-bold text-stone-800 mb-1 flex items-center gap-1">
+                  <BookOpen className="w-3.5 h-3.5 text-amber-600" />
+                  <span>{lang === 'fr' ? 'Titre de votre premier polycopié ou livre à publier (Optionnel)' : 'عنوان أول مطبوع أو كتاب ترغب بنشره في المنصة (اختياري)'}</span>
+                </label>
+                <input
+                  type="text"
+                  value={proposedBookTitle}
+                  onChange={(e) => setProposedBookTitle(e.target.value)}
+                  placeholder="Ex: Précis de Droit des Sociétés Commerciales (S4)"
+                  className="w-full p-2.5 bg-white border border-stone-300 rounded-xl text-xs text-stone-900 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11px] font-bold text-emerald-800 mb-1">
+                    {lang === 'fr' ? 'Prix Étudiant Subventionné (DH)' : 'الثمن المدعم للطلبة (درهم)'}
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={proposedStudentPrice}
+                    onChange={(e) => setProposedStudentPrice(e.target.value)}
+                    placeholder="35"
+                    className="w-full p-2 bg-emerald-50/50 border border-emerald-300 rounded-xl text-xs font-mono font-bold text-stone-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-stone-700 mb-1">
+                    {lang === 'fr' ? 'Prix de Vente Public (DH)' : 'ثمن البيع للعموم (درهم)'}
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={proposedPublicPrice}
+                    onChange={(e) => setProposedPublicPrice(e.target.value)}
+                    placeholder="55"
+                    className="w-full p-2 bg-white border border-stone-300 rounded-xl text-xs font-mono font-bold text-stone-900 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                  />
+                </div>
+              </div>
             </div>
 
             {/* Step-by-step Clear Collection Mode & Bank Details */}

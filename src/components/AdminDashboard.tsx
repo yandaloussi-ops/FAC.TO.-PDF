@@ -130,6 +130,7 @@ export const AdminDashboard: React.FC<{
   const [newBookFacultyLabel, setNewBookFacultyLabel] = useState('FSJES Tétouan');
   const [newBookSemester, setNewBookSemester] = useState('S1');
   const [newBookPrice, setNewBookPrice] = useState('30');
+  const [newBookPublicPrice, setNewBookPublicPrice] = useState('50');
   const [newBookDesc, setNewBookDesc] = useState('');
   const [newBookPdfFile, setNewBookPdfFile] = useState<File | null>(null);
   const [newBookCoverData, setNewBookCoverData] = useState<string | null>(null);
@@ -780,7 +781,7 @@ export const AdminDashboard: React.FC<{
         edition: 'Édition Académique Certifiée',
         totalPages,
         priceMAD: price,
-        publicPriceMAD: Math.round(price * 1.5),
+        publicPriceMAD: Number(newBookPublicPrice) || Math.round(price * 1.5),
         isFree: price <= 0,
         hasPdf,
         pdfFileName,
@@ -2624,16 +2625,29 @@ export const AdminDashboard: React.FC<{
                     ))}
                   </datalist>
                 </div>
-                <div>
-                  <label className="block font-bold text-stone-700 mb-1">{isAr ? 'السعر (بالدرهم) *' : 'Prix Étudiant (DH) *'}</label>
-                  <input
-                    type="number"
-                    min="0"
-                    required
-                    value={newBookPrice}
-                    onChange={(e) => setNewBookPrice(e.target.value)}
-                    className="w-full p-2.5 border border-stone-300 rounded-xl font-mono font-bold"
-                  />
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block font-bold text-stone-700 mb-1">{isAr ? 'الثمن المدعم للطلبة (درهم) *' : 'Prix Étudiant (DH) *'}</label>
+                    <input
+                      type="number"
+                      min="0"
+                      required
+                      value={newBookPrice}
+                      onChange={(e) => setNewBookPrice(e.target.value)}
+                      className="w-full p-2.5 border border-emerald-300 bg-emerald-50/40 rounded-xl font-mono font-bold"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-stone-700 mb-1">{isAr ? 'ثمن البيع للعموم (درهم) *' : 'Prix Public (DH) *'}</label>
+                    <input
+                      type="number"
+                      min="0"
+                      required
+                      value={newBookPublicPrice}
+                      onChange={(e) => setNewBookPublicPrice(e.target.value)}
+                      className="w-full p-2.5 border border-stone-300 rounded-xl font-mono font-bold"
+                    />
+                  </div>
                 </div>
               </div>
 
