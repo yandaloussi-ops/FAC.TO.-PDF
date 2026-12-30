@@ -228,6 +228,28 @@ async function handleRequest(request: Request): Promise<Response> {
       }
     }
 
+    // Fallback: Also check `books/{bookId}` document for pdfUrl / storagePath
+    if (!storageUrl) {
+      try {
+        const bookDocRes = await fetch(
+          `https://firestore.googleapis.com/v1/projects/${FIREBASE_PROJECT_ID}/databases/(default)/documents/books/${bookId}`
+        );
+        if (bookDocRes.ok) {
+          const bData: any = await bookDocRes.json();
+          const bPdfUrl = bData.fields?.pdfUrl?.stringValue;
+          const bStoragePath = bData.fields?.storagePath?.stringValue;
+          if (bPdfUrl && bPdfUrl.startsWith('http')) {
+            storageUrl = bPdfUrl;
+          } else if (bStoragePath) {
+            const enc = encodeURIComponent(bStoragePath).replace(/%2F/g, '%2F');
+            storageUrl = `https://firebasestorage.googleapis.com/v0/b/${FIREBASE_STORAGE_BUCKET}/o/${enc}?alt=media`;
+          }
+        }
+      } catch (bErr) {
+        console.warn('Notice reading books fallback from Firestore:', bErr);
+      }
+    }
+
     if (!storageUrl) {
       return new Response(JSON.stringify({ error: 'FILE_NOT_FOUND', message: 'Fichier PDF introuvable pour ce cours.' }), {
         status: 404,

@@ -667,8 +667,15 @@ const [profPdfToast, setProfPdfToast] = useState<string | null>(null);
           const uploadRes = await uploadFileToStorage(uploadedPdfFile, 'books/pdfs');
           storedPdfUrl = uploadRes.downloadUrl;
           storedStoragePath = uploadRes.storagePath;
-        } catch (pdfErr) {
-          console.warn('PDF storage warning, continuing with in-app reader:', pdfErr);
+        } catch (pdfErr: any) {
+          console.error('PDF upload failed:', pdfErr);
+          alert(
+            lang === 'fr'
+              ? `Erreur lors de l'envoi du fichier PDF vers le serveur (${pdfErr?.code || pdfErr?.message || 'Permission refusée'}). Vérifiez les règles Firebase Storage (books/pdfs -> allow write: if true).`
+              : `تعذر رفع ملف PDF إلى الخادم السحابي (${pdfErr?.code || pdfErr?.message || 'صلاحية الرفع مغلقة'}). يرجى التحقق من قواعد Firebase Storage ثم إعادة المحاولة.`
+          );
+          setIsProcessingPdf(false);
+          return;
         }
       }
 
