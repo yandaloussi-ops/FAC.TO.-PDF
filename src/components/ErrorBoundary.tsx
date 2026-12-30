@@ -63,6 +63,11 @@ export class ErrorBoundary extends Component<Props, State> {
               <p className="text-[11px] text-stone-400 mt-1">
                 Une exception a été interceptée. Vos données de session sont intactes. Cliquez ci-dessous pour reprendre votre navigation sans quitter la plateforme.
               </p>
+              {this.state.error?.message && (
+                <div className="mt-3 p-2 bg-stone-900 border border-stone-800 rounded-xl text-[10px] font-mono text-amber-300/90 break-all" dir="ltr">
+                  {this.state.error.message}
+                </div>
+              )}
             </div>
 
             <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
