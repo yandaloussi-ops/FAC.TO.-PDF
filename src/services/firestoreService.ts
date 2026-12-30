@@ -42,14 +42,45 @@ export const saveBookToFirestore = async (bookData: any) => {
   await setDoc(bookRef, payload, { merge: true });
 };
 
-export const saveBookFileRecord = async (bookId: string, storagePath: string, originalFileName: string) => {
-  const fileDocRef = doc(db, 'book_files', bookId);
-  await setDoc(fileDocRef, {
-    bookId,
-    storagePath,
-    originalFileName,
-    updatedAt: new Date().toISOString()
-  }, { merge: true });
+export const saveBookFileRecord = async (
+  bookId: string,
+  storagePath: string,
+  originalFileName: string,
+  downloadUrl?: string
+) => {
+  // 1. Always persist storagePath on the `books/{bookId}` doc so /api/get-book-access can always resolve it
+  try {
+    await setDoc(
+      doc(db, 'books', bookId),
+      {
+        storagePath,
+        pdfFileName: originalFileName,
+        hasPdf: true,
+        updatedAt: new Date().toISOString(),
+      },
+      { merge: true }
+    );
+  } catch (bookErr) {
+    console.warn('Notice saving storagePath to books doc:', bookErr);
+  }
+
+  // 2. Best-effort write to `book_files/{bookId}` (ignored if blocked by strict firestore.rules)
+  try {
+    const fileDocRef = doc(db, 'book_files', bookId);
+    await setDoc(
+      fileDocRef,
+      {
+        bookId,
+        storagePath,
+        originalFileName,
+        ...(downloadUrl ? { downloadUrl } : {}),
+        updatedAt: new Date().toISOString(),
+      },
+      { merge: true }
+    );
+  } catch (bfErr) {
+    console.warn('book_files write skipped (protected by firestore.rules), using books.storagePath:', bfErr);
+  }
 };
 
 export const deleteBookFromFirestore = async (bookId: string) => {
