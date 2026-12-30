@@ -770,7 +770,6 @@ export const AdminDashboard: React.FC<{
         const uploadRes = await uploadFileToStorage(newBookPdfFile, 'books/pdfs');
         pdfUrl = uploadRes.downloadUrl;
         pdfStoragePath = uploadRes.storagePath;
-        await saveBookFileRecord(bookId, uploadRes.storagePath, newBookPdfFile.name, uploadRes.downloadUrl);
         hasPdf = true;
         pdfFileName = newBookPdfFile.name;
       }
@@ -823,6 +822,10 @@ export const AdminDashboard: React.FC<{
         chapters: [{ id: 'c1', title: 'Chapitre 1 : Introduction', startPage: 1, pageCount: totalPages }],
         pages: [],
       });
+
+      if (pdfStoragePath && pdfFileName) {
+        await saveBookFileRecord(bookId, pdfStoragePath, pdfFileName, pdfUrl);
+      }
 
       setIsAddBookOpen(false);
       setNewBookTitle('');
@@ -1265,7 +1268,7 @@ export const AdminDashboard: React.FC<{
                 type="button"
                 onClick={() => {
                   setActiveTab('unified_ops');
-                  setOpStatusFilter('pending');
+                  setFilterStatus('pending');
                 }}
                 className="px-3.5 py-1.5 bg-rose-600 hover:bg-rose-700 text-white text-xs font-black rounded-xl shadow-xs cursor-pointer transition-colors shrink-0"
               >
