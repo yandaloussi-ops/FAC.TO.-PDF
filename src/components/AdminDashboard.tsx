@@ -757,13 +757,38 @@ export const AdminDashboard: React.FC<{
       let hasPdf = false;
       let pdfFileName: string | undefined = undefined;
 
+      let pdfUrl: string | undefined = undefined;
+      let pdfStoragePath: string | undefined = undefined;
+
       if (newBookPdfFile) {
-        const count = await getPdfPageCount(newBookPdfFile);
-        if (count && count > 0) totalPages = count;
-        const { storagePath } = await uploadFileToStorage(newBookPdfFile, 'books/pdfs');
-        await saveBookFileRecord(bookId, storagePath, newBookPdfFile.name);
+        try {
+          const count = await getPdfPageCount(newBookPdfFile);
+          if (count && count > 0) totalPages = count;
+        } catch (pgErr) {
+          console.warn('Could not detect PDF page count, using default 100:', pgErr);
+        }
+        const uploadRes = await uploadFileToStorage(newBookPdfFile, 'books/pdfs');
+        pdfUrl = uploadRes.downloadUrl;
+        pdfStoragePath = uploadRes.storagePath;
+        await saveBookFileRecord(bookId, uploadRes.storagePath, newBookPdfFile.name, uploadRes.downloadUrl);
         hasPdf = true;
         pdfFileName = newBookPdfFile.name;
+      }
+
+      // Safely handle large cover images so Firestore 1 MiB document limit is never exceeded
+      let safeCoverImage =
+        newBookCoverData ||
+        generateDefaultCoverSvg(newBookTitle.trim(), newBookAuthor.trim(), newBookFaculty);
+      if (safeCoverImage && safeCoverImage.startsWith('data:image') && safeCoverImage.length > 600_000) {
+        try {
+          const blob = await (await fetch(safeCoverImage)).blob();
+          const coverFile = new File([blob], `cover_${bookId}.jpg`, { type: blob.type || 'image/jpeg' });
+          const coverUpload = await uploadFileToStorage(coverFile, 'books/covers');
+          safeCoverImage = coverUpload.downloadUrl;
+        } catch (covErr) {
+          console.warn('Cover upload fallback:', covErr);
+          safeCoverImage = generateDefaultCoverSvg(newBookTitle.trim(), newBookAuthor.trim(), newBookFaculty);
+        }
       }
 
       const price = Number(newBookPrice) || 0;
@@ -784,10 +809,10 @@ export const AdminDashboard: React.FC<{
         publicPriceMAD: Number(newBookPublicPrice) || Math.round(price * 1.5),
         isFree: price <= 0,
         hasPdf,
+        pdfUrl,
+        storagePath: pdfStoragePath,
         pdfFileName,
-        coverImage:
-          newBookCoverData ||
-          generateDefaultCoverSvg(newBookTitle.trim(), newBookAuthor.trim(), newBookFaculty),
+        coverImage: safeCoverImage,
         isbn: `978-9954-${Math.floor(10 + Math.random() * 89)}-${Math.floor(100 + Math.random() * 899)}-1`,
         description:
           newBookDesc.trim() || `Support de cours universitaire officiel de ${newBookAuthor.trim()}.`,
@@ -806,9 +831,13 @@ export const AdminDashboard: React.FC<{
       setNewBookPdfFile(null);
       setNewBookCoverData(null);
       alert(isAr ? 'تمت إضافة الكتاب وحفظه في المعرض بنجاح.' : 'Livre ajouté avec succès au catalogue.');
-    } catch (err) {
+    } catch (err: any) {
       console.error('Error adding book:', err);
-      alert('Erreur lors de l\'ajout du livre.');
+      alert(
+        isAr
+          ? `خطأ أثناء إضافة الكتاب: ${err?.message || err?.code || 'يرجى إعادة المحاولة'}`
+          : `Erreur lors de l'ajout du livre : ${err?.message || err?.code || 'Veuillez réessayer'}`
+      );
     } finally {
       setIsSavingNewBook(false);
     }
