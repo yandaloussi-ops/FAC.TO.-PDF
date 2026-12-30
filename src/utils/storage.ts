@@ -122,142 +122,185 @@ export function generateDefaultCoverSvg(title: string, author: string, facultyCo
   }
   if (currentLine && titleLines.length < 4) titleLines.push(currentLine);
 
-  // Distinct Luxury Hardcover Academic Palettes per Faculty
+  // Deterministic hash from book title so every book gets a distinct, realistic publisher layout
+  let hash = 0;
+  for (let i = 0; i < rawTitle.length; i++) {
+    hash = (hash * 31 + rawTitle.charCodeAt(i)) >>> 0;
+  }
+  const templateIdx = hash % 5;
+
+  const editions = [
+    '2ème Édition Revue & Augmentée',
+    'Cours & Travaux Dirigés',
+    'Collection Manuels Universitaires',
+    'Précis & Synthèse · Nouvelle Édition',
+    'Manuel de Référence · Licence & Master',
+    'Édition Universitaire Marocaine',
+  ];
+  const editionTag = editions[hash % editions.length];
+
+  const publishers = [
+    'ÉDITIONS UNIVERSITAIRES',
+    'PRESSES ACADÉMIQUES',
+    'COLLECTION PRÉCIS',
+    'MANUELS & COURS',
+    'SÉRIE FONDAMENTAUX',
+  ];
+  const publisherTag = publishers[(hash >> 2) % publishers.length];
+
+  // Realistic print-house color palettes (matte editorial colors, not artificial neon)
   const fac = (facultyCode || 'droit').toLowerCase();
-  let cTop = '#1c1917';
-  let cMid = '#451a03';
-  let cBot = '#0c0a09';
-  let accent = '#f59e0b';
-  let accentLight = '#fde68a';
-  let badgeLabel = 'SCIENCES JURIDIQUES & POLITIQUES';
-  let seriesLabel = 'COLLECTION UNIVERSITAIRE · DROIT';
+  let primary = '#1e3a5f'; // Navy editorial
+  let secondary = '#b91c1c'; // Crimson accent
+  let paperBg = '#faf8f5'; // Warm cream paper
+  let darkText = '#1c1917';
+  let disciplineTag = 'DROIT & SCIENCE POLITIQUE';
 
   if (fac.includes('eco')) {
-    cTop = '#064e3b';
-    cMid = '#047857';
-    cBot = '#022c22';
-    accent = '#34d399';
-    accentLight = '#a7f3d0';
-    badgeLabel = 'ÉCONOMIE, FINANCE & GESTION';
-    seriesLabel = 'COLLECTION UNIVERSITAIRE · ÉCO';
+    primary = '#0f4c5c';
+    secondary = '#d97706';
+    paperBg = '#f8faf9';
+    disciplineTag = 'ÉCONOMIE & GESTION';
   } else if (fac.includes('med')) {
-    cTop = '#881337';
-    cMid = '#9f1239';
-    cBot = '#4c0519';
-    accent = '#fb7185';
-    accentLight = '#fecdd3';
-    badgeLabel = 'MÉDECINE & PHARMACIE';
-    seriesLabel = 'COLLECTION UNIVERSITAIRE · SANTÉ';
+    primary = '#7f1d1d';
+    secondary = '#0284c7';
+    paperBg = '#fdfbfb';
+    disciplineTag = 'MÉDECINE & SANTÉ';
   } else if (fac.includes('sci')) {
-    cTop = '#1e3a8a';
-    cMid = '#1d4ed8';
-    cBot = '#0f172a';
-    accent = '#60a5fa';
-    accentLight = '#bfdbfe';
-    badgeLabel = 'SCIENCES & TECHNOLOGIES';
-    seriesLabel = 'COLLECTION UNIVERSITAIRE · FST/FS';
+    primary = '#1e293b';
+    secondary = '#2563eb';
+    paperBg = '#f8fafc';
+    disciplineTag = 'SCIENCES & INGÉNIERIE';
   } else if (fac.includes('let')) {
-    cTop = '#581c87';
-    cMid = '#6b21a8';
-    cBot = '#2e1065';
-    accent = '#e879f9';
-    accentLight = '#f5d0fe';
-    badgeLabel = 'LETTRES & SCIENCES HUMAINES';
-    seriesLabel = 'COLLECTION UNIVERSITAIRE · FLSH';
+    primary = '#4a1d4a';
+    secondary = '#b45309';
+    paperBg = '#faf7f2';
+    disciplineTag = 'LETTRES & HUMANITÉS';
   } else if (fac.includes('theo')) {
-    cTop = '#14532d';
-    cMid = '#166534';
-    cBot = '#052e16';
-    accent = '#fbbf24';
-    accentLight = '#fef08a';
-    badgeLabel = 'OUSSOUL EDDINE & CHARIA';
-    seriesLabel = 'COLLECTION UNIVERSITAIRE · QARAOUIYINE';
+    primary = '#14532d';
+    secondary = '#b45309';
+    paperBg = '#f9f8f3';
+    disciplineTag = 'ÉTUDES ISLAMIQUES & CHARIA';
   }
 
-  const startY = titleLines.length <= 2 ? 235 : 210;
-  const lineHeight = 32;
-  const titleSvgLines = titleLines
-    .map(
-      (ln, idx) =>
-        `<text x="212" y="${startY + idx * lineHeight}" fill="#ffffff" font-family="Georgia, 'Times New Roman', serif" font-size="22" font-weight="bold" text-anchor="middle">${escapeXml(ln)}</text>`
-    )
-    .join('');
+  let bodySvg = '';
+
+  if (templateIdx === 0) {
+    // STYLE 1: Classic French Editorial (Dalloz / LGDJ style — cream paper, bold top bar, left-aligned typography)
+    const lines = titleLines
+      .map(
+        (ln, idx) =>
+          `<text x="52" y="${195 + idx * 34}" fill="${darkText}" font-family="Georgia, 'Times New Roman', serif" font-size="24" font-weight="bold">${escapeXml(ln)}</text>`
+      )
+      .join('');
+    bodySvg = `
+      <rect x="0" y="0" width="394" height="560" fill="${paperBg}"/>
+      <rect x="0" y="0" width="394" height="118" fill="${primary}"/>
+      <rect x="0" y="118" width="394" height="8" fill="${secondary}"/>
+      <text x="52" y="54" fill="#ffffff" fill-opacity="0.85" font-family="system-ui, sans-serif" font-size="11" font-weight="bold" letter-spacing="2.2">${escapeXml(publisherTag)}</text>
+      <text x="52" y="88" fill="#ffffff" font-family="Georgia, serif" font-size="15" font-weight="bold">${escapeXml(rawAuthor)}</text>
+      ${lines}
+      <line x1="52" y1="355" x2="140" y2="355" stroke="${secondary}" stroke-width="3.5"/>
+      <text x="52" y="388" fill="#57534e" font-family="system-ui, sans-serif" font-size="11.5" font-weight="600">${escapeXml(editionTag)}</text>
+      <rect x="52" y="458" width="290" height="52" fill="${primary}" fill-opacity="0.06" stroke="${primary}" stroke-opacity="0.2" stroke-width="1"/>
+      <text x="68" y="489" fill="${primary}" font-family="system-ui, sans-serif" font-size="10.5" font-weight="bold" letter-spacing="1.2">${escapeXml(disciplineTag)}</text>
+    `;
+  } else if (templateIdx === 1) {
+    // STYLE 2: Modern Scientific / Economic Split (Dunod / Pearson style — diagonal geometric cover)
+    const lines = titleLines
+      .map(
+        (ln, idx) =>
+          `<text x="206" y="${155 + idx * 32}" fill="#ffffff" font-family="system-ui, -apple-system, sans-serif" font-size="22" font-weight="800" text-anchor="middle">${escapeXml(ln)}</text>`
+      )
+      .join('');
+    bodySvg = `
+      <rect x="0" y="0" width="394" height="560" fill="#ffffff"/>
+      <polygon points="0,0 394,0 394,355 0,295" fill="${primary}"/>
+      <polygon points="0,295 394,355 394,374 0,314" fill="${secondary}"/>
+      <text x="206" y="64" fill="#ffffff" fill-opacity="0.78" font-family="system-ui, sans-serif" font-size="10" font-weight="bold" letter-spacing="2.4" text-anchor="middle">${escapeXml(disciplineTag)}</text>
+      <line x1="156" y1="82" x2="256" y2="82" stroke="${secondary}" stroke-width="2.5"/>
+      ${lines}
+      <text x="206" y="425" fill="${darkText}" font-family="Georgia, serif" font-size="16" font-weight="bold" text-anchor="middle">${escapeXml(rawAuthor)}</text>
+      <text x="206" y="454" fill="#64748b" font-family="system-ui, sans-serif" font-size="11" text-anchor="middle">${escapeXml(editionTag)}</text>
+      <text x="206" y="518" fill="${primary}" font-family="system-ui, sans-serif" font-size="10" font-weight="800" letter-spacing="2" text-anchor="middle">${escapeXml(publisherTag)}</text>
+    `;
+  } else if (templateIdx === 2) {
+    // STYLE 3: Editorial Sidebar (PUF / Armand Colin style — vertical color band + crisp white page)
+    const lines = titleLines
+      .map(
+        (ln, idx) =>
+          `<text x="108" y="${185 + idx * 34}" fill="${primary}" font-family="Georgia, serif" font-size="23" font-weight="bold">${escapeXml(ln)}</text>`
+      )
+      .join('');
+    bodySvg = `
+      <rect x="0" y="0" width="394" height="560" fill="#fcfbf9"/>
+      <rect x="0" y="0" width="84" height="560" fill="${primary}"/>
+      <rect x="84" y="0" width="6" height="560" fill="${secondary}"/>
+      <text x="108" y="62" fill="${secondary}" font-family="system-ui, sans-serif" font-size="10.5" font-weight="800" letter-spacing="1.8">${escapeXml(publisherTag)}</text>
+      <line x1="108" y1="78" x2="360" y2="78" stroke="#e7e5e4" stroke-width="1.5"/>
+      <text x="108" y="116" fill="#44403c" font-family="Georgia, serif" font-size="14.5" font-weight="bold">${escapeXml(rawAuthor)}</text>
+      ${lines}
+      <rect x="108" y="395" width="248" height="1.5" fill="#d6d3d1"/>
+      <text x="108" y="425" fill="#57534e" font-family="system-ui, sans-serif" font-size="11">${escapeXml(editionTag)}</text>
+      <text x="108" y="512" fill="${primary}" font-family="system-ui, sans-serif" font-size="10" font-weight="bold" letter-spacing="1.2">${escapeXml(disciplineTag)}</text>
+    `;
+  } else if (templateIdx === 3) {
+    // STYLE 4: Framed Center Card (Remald / Moroccan Academic Press style)
+    const lines = titleLines
+      .map(
+        (ln, idx) =>
+          `<text x="206" y="${210 + idx * 32}" fill="${darkText}" font-family="Georgia, serif" font-size="21" font-weight="bold" text-anchor="middle">${escapeXml(ln)}</text>`
+      )
+      .join('');
+    bodySvg = `
+      <rect x="0" y="0" width="394" height="560" fill="${primary}"/>
+      <rect x="38" y="36" width="330" height="488" rx="4" fill="#ffffff"/>
+      <rect x="48" y="46" width="310" height="468" rx="2" fill="none" stroke="${primary}" stroke-opacity="0.25" stroke-width="1.5"/>
+      <rect x="48" y="46" width="310" height="44" fill="${primary}" fill-opacity="0.08"/>
+      <text x="203" y="73" fill="${primary}" font-family="system-ui, sans-serif" font-size="10" font-weight="bold" letter-spacing="1.8" text-anchor="middle">${escapeXml(disciplineTag)}</text>
+      <text x="203" y="138" fill="${secondary}" font-family="Georgia, serif" font-size="14" font-weight="bold" text-anchor="middle">${escapeXml(rawAuthor)}</text>
+      <line x1="143" y1="158" x2="263" y2="158" stroke="#d6d3d1" stroke-width="1.5"/>
+      ${lines}
+      <line x1="123" y1="395" x2="283" y2="395" stroke="${secondary}" stroke-width="2"/>
+      <text x="203" y="430" fill="#57534e" font-family="system-ui, sans-serif" font-size="11" text-anchor="middle">${escapeXml(editionTag)}</text>
+      <text x="203" y="486" fill="${primary}" font-family="system-ui, sans-serif" font-size="9.5" font-weight="800" letter-spacing="1.8" text-anchor="middle">${escapeXml(publisherTag)}</text>
+    `;
+  } else {
+    // STYLE 5: Minimalist Deep Cover with Clean Typographic Band
+    const lines = titleLines
+      .map(
+        (ln, idx) =>
+          `<text x="206" y="${215 + idx * 33}" fill="#ffffff" font-family="Georgia, serif" font-size="22" font-weight="bold" text-anchor="middle">${escapeXml(ln)}</text>`
+      )
+      .join('');
+    bodySvg = `
+      <rect x="0" y="0" width="394" height="560" fill="#18181b"/>
+      <rect x="0" y="0" width="394" height="12" fill="${secondary}"/>
+      <rect x="34" y="162" width="338" height="205" fill="${primary}"/>
+      <text x="206" y="72" fill="#e4e4e7" font-family="system-ui, sans-serif" font-size="10.5" font-weight="bold" letter-spacing="2.2" text-anchor="middle">${escapeXml(publisherTag)}</text>
+      <text x="206" y="114" fill="#fafafa" font-family="Georgia, serif" font-size="15" font-weight="bold" text-anchor="middle">${escapeXml(rawAuthor)}</text>
+      ${lines}
+      <text x="206" y="428" fill="#d4d4d8" font-family="system-ui, sans-serif" font-size="11.5" text-anchor="middle">${escapeXml(editionTag)}</text>
+      <text x="206" y="495" fill="${secondary}" font-family="system-ui, sans-serif" font-size="10" font-weight="bold" letter-spacing="1.8" text-anchor="middle">${escapeXml(disciplineTag)}</text>
+    `;
+  }
 
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 560" width="400" height="560">
     <defs>
-      <linearGradient id="coverBg" x1="0%" y1="0%" x2="100%" y2="100%">
-        <stop offset="0%" stop-color="${cTop}"/>
-        <stop offset="55%" stop-color="${cMid}"/>
-        <stop offset="100%" stop-color="${cBot}"/>
-      </linearGradient>
-      <linearGradient id="spineGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-        <stop offset="0%" stop-color="#000000" stop-opacity="0.65"/>
-        <stop offset="45%" stop-color="#000000" stop-opacity="0.22"/>
-        <stop offset="70%" stop-color="#ffffff" stop-opacity="0.16"/>
-        <stop offset="100%" stop-color="#000000" stop-opacity="0.35"/>
-      </linearGradient>
-      <linearGradient id="goldFoil" x1="0%" y1="0%" x2="100%" y2="0%">
-        <stop offset="0%" stop-color="${accent}"/>
-        <stop offset="50%" stop-color="${accentLight}"/>
-        <stop offset="100%" stop-color="${accent}"/>
-      </linearGradient>
-      <linearGradient id="sheen" x1="0%" y1="0%" x2="100%" y2="100%">
-        <stop offset="0%" stop-color="#ffffff" stop-opacity="0.14"/>
-        <stop offset="40%" stop-color="#ffffff" stop-opacity="0.02"/>
-        <stop offset="100%" stop-color="#000000" stop-opacity="0.2"/>
+      <linearGradient id="bookSpineShadow" x1="0%" y1="0%" x2="100%" y2="0%">
+        <stop offset="0%" stop-color="#000000" stop-opacity="0.32"/>
+        <stop offset="35%" stop-color="#000000" stop-opacity="0.08"/>
+        <stop offset="65%" stop-color="#ffffff" stop-opacity="0.12"/>
+        <stop offset="100%" stop-color="#000000" stop-opacity="0"/>
       </linearGradient>
     </defs>
-
-    <!-- Realistic Paper Edge on Right -->
-    <rect x="392" y="8" width="8" height="544" rx="2" fill="#f5f5f4"/>
-    <line x1="395" y1="10" x2="395" y2="550" stroke="#d6d3d1" stroke-width="1"/>
-    <line x1="398" y1="10" x2="398" y2="550" stroke="#e7e5e4" stroke-width="1"/>
-
-    <!-- Hardcover Book Body -->
-    <rect x="0" y="0" width="393" height="560" rx="6" fill="url(#coverBg)"/>
-    <rect x="0" y="0" width="393" height="560" rx="6" fill="url(#sheen)"/>
-
-    <!-- Subtle Geometric Academic Watermark Circles -->
-    <circle cx="212" cy="275" r="145" fill="none" stroke="${accent}" stroke-opacity="0.08" stroke-width="1.5"/>
-    <circle cx="212" cy="275" r="115" fill="none" stroke="${accent}" stroke-opacity="0.06" stroke-width="1"/>
-
-    <!-- 3D Hardcover Book Spine & Crease -->
-    <rect x="0" y="0" width="32" height="560" fill="url(#spineGrad)"/>
-    <line x1="32" y1="0" x2="32" y2="560" stroke="#000000" stroke-opacity="0.5" stroke-width="1.5"/>
-    <line x1="34" y1="0" x2="34" y2="560" stroke="#ffffff" stroke-opacity="0.18" stroke-width="1"/>
-
-    <!-- Embossed Double Gold Frame -->
-    <rect x="46" y="22" width="330" height="516" rx="6" fill="none" stroke="url(#goldFoil)" stroke-opacity="0.55" stroke-width="1.5"/>
-    <rect x="53" y="29" width="316" height="502" rx="4" fill="none" stroke="${accent}" stroke-opacity="0.25" stroke-width="1"/>
-
-    <!-- Top Publisher Band -->
-    <rect x="64" y="44" width="294" height="26" rx="4" fill="#000000" fill-opacity="0.45"/>
-    <text x="211" y="61" fill="${accentLight}" font-family="system-ui, -apple-system, sans-serif" font-size="9.5" font-weight="bold" letter-spacing="1.6" text-anchor="middle">${escapeXml(badgeLabel)}</text>
-
-    <!-- Academic Crest Emblem -->
-    <g transform="translate(211, 126)">
-      <circle cx="0" cy="0" r="30" fill="#000000" fill-opacity="0.28" stroke="url(#goldFoil)" stroke-width="1.5"/>
-      <polygon points="0,-16 20,-6 0,4 -20,-6" fill="url(#goldFoil)" fill-opacity="0.9"/>
-      <path d="M-12,-1 L-12,9 C-6,13 6,13 12,9 L12,-1" fill="none" stroke="${accentLight}" stroke-width="1.8"/>
-      <line x1="20" y1="-6" x2="20" y2="8" stroke="${accentLight}" stroke-width="1.5"/>
-      <circle cx="20" cy="10" r="2.2" fill="${accentLight}"/>
-    </g>
-
-    <!-- Title Block Panel -->
-    <rect x="62" y="175" width="298" height="175" rx="8" fill="#000000" fill-opacity="0.25" stroke="${accent}" stroke-opacity="0.2" stroke-width="1"/>
-    ${titleSvgLines}
-
-    <!-- Gold Divider -->
-    <line x1="95" y1="372" x2="327" y2="372" stroke="url(#goldFoil)" stroke-width="2"/>
-    <polygon points="211,366 217,372 211,378 205,372" fill="${accentLight}"/>
-
-    <!-- Author & Academic Edition -->
-    <text x="211" y="408" fill="#f8fafc" font-family="Georgia, serif" font-size="14" font-weight="bold" text-anchor="middle">${escapeXml(rawAuthor)}</text>
-    <text x="211" y="432" fill="${accentLight}" fill-opacity="0.85" font-family="system-ui, sans-serif" font-size="9.5" letter-spacing="1" text-anchor="middle">${escapeXml(seriesLabel)}</text>
-
-    <!-- Bottom Official Edition Seal -->
-    <rect x="106" y="476" width="210" height="28" rx="14" fill="#000000" fill-opacity="0.55" stroke="url(#goldFoil)" stroke-width="1"/>
-    <text x="211" y="494" fill="${accentLight}" font-family="system-ui, sans-serif" font-size="9.5" font-weight="bold" letter-spacing="1.2" text-anchor="middle">FAC EN PDF · ÉDITION 2026</text>
+    <!-- Realistic Paper Pages Edge on Right -->
+    <rect x="394" y="6" width="6" height="548" fill="#e7e5e4"/>
+    <line x1="396" y1="8" x2="396" y2="552" stroke="#d6d3d1" stroke-width="1"/>
+    ${bodySvg}
+    <!-- Subtle Binding Crease -->
+    <rect x="0" y="0" width="24" height="560" fill="url(#bookSpineShadow)"/>
+    <line x1="22" y1="0" x2="22" y2="560" stroke="#000000" stroke-opacity="0.12" stroke-width="1"/>
   </svg>`;
 
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;

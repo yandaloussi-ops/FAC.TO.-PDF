@@ -148,10 +148,38 @@ export default function App() {
     const unsubBooks = subscribeToBooks((data) => {
       if (data && data.length > 0) {
         setBooks(() => {
-          const map = new Map<string, Book>();
-          MOCK_BOOKS.forEach((b) => map.set(b.id, b));
-          data.forEach((b) => map.set(b.id, b));
-          return Array.from(map.values());
+          const mockIds = new Set(MOCK_BOOKS.map((b) => b.id));
+          const realMap = new Map<string, Book>();
+          const mockMap = new Map<string, Book>();
+
+          MOCK_BOOKS.forEach((b) => mockMap.set(b.id, b));
+          data.forEach((b) => {
+            if (mockIds.has(b.id)) {
+              mockMap.set(b.id, b);
+            } else {
+              realMap.set(b.id, b);
+            }
+          });
+
+          const realBooks = Array.from(realMap.values());
+          const virtualBooks = Array.from(mockMap.values());
+
+          // Scatter real books naturally throughout the library instead of clustering them together
+          if (realBooks.length === 0) return virtualBooks;
+          const result: Book[] = [];
+          const step = Math.max(2, Math.floor(virtualBooks.length / (realBooks.length + 1)));
+          let rIdx = 0;
+          let vIdx = 0;
+
+          while (vIdx < virtualBooks.length || rIdx < realBooks.length) {
+            for (let k = 0; k < step && vIdx < virtualBooks.length; k++) {
+              result.push(virtualBooks[vIdx++]);
+            }
+            if (rIdx < realBooks.length) {
+              result.push(realBooks[rIdx++]);
+            }
+          }
+          return result;
         });
       }
     });
