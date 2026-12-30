@@ -45,6 +45,7 @@ export interface Book {
   totalPages: number;
   priceMAD: number; // In Moroccan Dirhams or currency (Student Subsidized Price)
   publicPriceMAD?: number; // Public visitor price
+  bookCategory?: 'university' | 'private';
   isFree?: boolean;
   coverImage: string;
   isbn: string;

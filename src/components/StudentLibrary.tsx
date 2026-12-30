@@ -712,18 +712,12 @@ export const StudentLibrary: React.FC<StudentLibraryProps> = ({
                       referrerPolicy="no-referrer"
                     />
                     <div className="min-w-0 flex-1">
-                      <span className="text-[10px] font-bold text-amber-800 bg-amber-50 px-2 py-0.5 rounded border border-amber-200">
-                        {b.facultyLabel || b.faculty} · {b.semester}
-                      </span>
-                      <h4 className="font-bold text-stone-900 text-xs sm:text-sm mt-1.5 line-clamp-2 leading-snug">
+                      <h4 className="font-bold text-stone-900 text-xs sm:text-sm line-clamp-2 leading-snug">
                         {lang === 'ar' && b.titleAr ? b.titleAr : b.title}
                       </h4>
-                      <p className="text-[11px] text-stone-500 truncate mt-1">
+                      <p className="text-xs font-semibold text-stone-600 truncate mt-1.5">
                         {b.author}
                       </p>
-                      <div className="text-[11px] text-stone-400 mt-0.5">
-                        {b.totalPages} {lang === 'fr' ? 'pages' : 'ص'} · In-App DRM
-                      </div>
                     </div>
                   </div>
 

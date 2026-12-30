@@ -430,15 +430,6 @@ export const BookCatalog: React.FC<BookCatalogProps> = ({
                     referrerPolicy="no-referrer"
                   />
                   <div className="min-w-0">
-                    <div className="flex items-center gap-2 mb-1">
-                      <span className="text-[10px] font-bold text-amber-800 bg-amber-50 px-2 py-0.5 rounded border border-amber-200">
-                        {book.facultyLabel}
-                      </span>
-                      <span className="text-[10px] text-stone-500">
-                        {book.semester} · {book.totalPages} {lang === 'fr' ? 'pages' : 'ص'}
-                      </span>
-                    </div>
-
                     <h3
                       onClick={() => onOpenDetails(book)}
                       className="font-bold text-stone-900 text-sm hover:text-amber-800 transition-colors cursor-pointer truncate"
@@ -446,8 +437,8 @@ export const BookCatalog: React.FC<BookCatalogProps> = ({
                       {lang === 'ar' && book.titleAr ? book.titleAr : book.title}
                     </h3>
 
-                    <p className="text-xs text-stone-500 truncate mt-0.5">
-                      {book.author} · {book.university}
+                    <p className="text-xs font-semibold text-stone-600 truncate mt-1">
+                      {book.author}
                     </p>
                   </div>
                 </div>

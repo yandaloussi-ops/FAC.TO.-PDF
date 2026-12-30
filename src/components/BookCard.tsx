@@ -105,43 +105,19 @@ export const BookCard: React.FC<BookCardProps> = ({
         )}
       </div>
 
-      {/* Book Meta & Details */}
+      {/* Book Meta & Details — Clean display: Title, Author & Dual Pricing only */}
       <div className="p-4 flex-1 flex flex-col justify-between">
         <div>
-          {/* Metadata */}
-          <div className="flex items-center gap-1.5 text-xs text-stone-500 mb-1.5">
-            <span className="font-semibold text-stone-700 truncate max-w-[130px]">{book.facultyLabel}</span>
-            <span aria-hidden="true">·</span>
-            <span className="font-mono">{book.semester}</span>
-            <span aria-hidden="true">·</span>
-            <span>{book.totalPages} {lang === 'fr' ? 'pages' : 'ص'}</span>
-          </div>
-
-          {(book.specialty || book.module) && (
-            <div className="flex flex-wrap items-center gap-1 mb-1.5">
-              {book.specialty && (
-                <span className="text-[9.5px] font-bold text-amber-900 bg-amber-50/90 px-1.5 py-0.5 rounded border border-amber-200/80 truncate max-w-[180px]" title={book.specialty}>
-                  {lang === 'ar' && book.specialtyAr ? book.specialtyAr : book.specialty}
-                </span>
-              )}
-              {book.module && (
-                <span className="text-[9.5px] font-semibold text-emerald-900 bg-emerald-50/90 px-1.5 py-0.5 rounded border border-emerald-200/80 truncate max-w-[180px]" title={book.module}>
-                  {lang === 'ar' && book.moduleAr ? book.moduleAr : book.module}
-                </span>
-              )}
-            </div>
-          )}
-
           <h3
             onClick={() => onOpenDetails(book)}
-            className="text-sm font-bold text-stone-900 line-clamp-2 hover:text-amber-800 transition-colors cursor-pointer leading-snug mb-1"
+            className="text-sm font-bold text-stone-900 line-clamp-2 hover:text-amber-800 transition-colors cursor-pointer leading-snug mb-1.5"
             title={lang === 'ar' && book.titleAr ? book.titleAr : book.title}
           >
             {lang === 'ar' && book.titleAr ? book.titleAr : book.title}
           </h3>
 
-          <p className="text-xs text-stone-500 line-clamp-1 mb-3">
-            {book.author} · {book.university}
+          <p className="text-xs font-semibold text-stone-600 line-clamp-1 mb-3">
+            {book.author}
           </p>
         </div>
 

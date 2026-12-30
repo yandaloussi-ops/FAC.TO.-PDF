@@ -120,6 +120,7 @@ const [profPdfToast, setProfPdfToast] = useState<string | null>(null);
   const [uploadPageCount, setUploadPageCount] = useState<number>(140);
   const [newBookTitleFr, setNewBookTitleFr] = useState('');
   const [newBookTitleAr, setNewBookTitleAr] = useState('');
+  const [newBookCategory, setNewBookCategory] = useState<'university' | 'private'>('university');
   const [newBookModule, setNewBookModule] = useState('');
   
   // Dynamic Specialty for the book
@@ -732,6 +733,7 @@ const [profPdfToast, setProfPdfToast] = useState<string | null>(null);
         totalPages: parsedPages,
         priceMAD: price,
         publicPriceMAD: parseFloat(newBookPublicPriceMAD) || Math.round(price * 1.5),
+        bookCategory: newBookCategory,
         isFree: price <= 0,
         hasPdf: Boolean(uploadedPdfFile || storedPdfUrl),
         pdfUrl: storedPdfUrl,
@@ -1936,6 +1938,39 @@ const [profPdfToast, setProfPdfToast] = useState<string | null>(null);
                   ? 'Le fichier sera converti en flux in-app sécurisé. Aucun lien brut de téléchargement ne sera exposé.'
                   : 'تتم معالجة الملف آلياً للقراءة التفاعلية المشفرة مع منع التحميل الخارجي التام.'}
               </p>
+            </div>
+
+            {/* Book Category Selector: مؤلف جامعي vs مؤلف خاص */}
+            <div className="p-3.5 bg-stone-50 border border-stone-200 rounded-2xl space-y-2">
+              <label className="block text-xs font-black text-stone-800">
+                {lang === 'fr' ? 'Nature de l\'ouvrage *' : 'نوع المؤلَّف *'}
+              </label>
+              <div className="grid grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  onClick={() => setNewBookCategory('university')}
+                  className={`p-3 rounded-xl border-2 text-xs font-black transition-all cursor-pointer flex items-center justify-center gap-2 ${
+                    newBookCategory === 'university'
+                      ? 'border-emerald-600 bg-emerald-50 text-emerald-950 shadow-xs'
+                      : 'border-stone-200 bg-white text-stone-600 hover:border-stone-300'
+                  }`}
+                >
+                  <span>🎓</span>
+                  <span>{lang === 'fr' ? 'Ouvrage Universitaire' : 'مؤلف جامعي'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setNewBookCategory('private')}
+                  className={`p-3 rounded-xl border-2 text-xs font-black transition-all cursor-pointer flex items-center justify-center gap-2 ${
+                    newBookCategory === 'private'
+                      ? 'border-amber-600 bg-amber-50 text-amber-950 shadow-xs'
+                      : 'border-stone-200 bg-white text-stone-600 hover:border-stone-300'
+                  }`}
+                >
+                  <span>📖</span>
+                  <span>{lang === 'fr' ? 'Ouvrage Privé' : 'مؤلف خاص'}</span>
+                </button>
+              </div>
             </div>
 
             {/* Book Titles */}
